@@ -110,18 +110,6 @@ export default function ScheduledRemindersClient({
   }
 
   // Send now via WhatsApp
-  const getWhatsAppLink = (r: Reminder) => {
-    const phone = r.invoices?.clients?.whatsapp || r.invoices?.clients?.phone || ''
-    const clean = phone.replace(/\D/g, '')
-    const formatted = clean.length === 10 ? `91${clean}` : clean
-    const clientName = r.invoices?.clients?.name || 'Client'
-    const invNum = r.invoices?.invoice_number || 'Invoice'
-    const amount = r.invoices?.amount_due ? fmtINR(r.invoices.amount_due) : 'the due amount'
-    const days = r.days_overdue || 7
-    const msg = `Namaste ${clientName} garu, this is a reminder from ${businessName} regarding Invoice #${invNum} for ${amount}, which is overdue by ${days} days. Please review and make payment at your earliest convenience. Thank you!`
-    return `https://wa.me/${formatted}?text=${encodeURIComponent(msg)}`
-  }
-
   return (
     <>
       <style>{`
@@ -275,7 +263,9 @@ export default function ScheduledRemindersClient({
                           </div>
 
                           <div className="sr-card-actions">
-                            <a className="sr-btn-wa" href={getWhatsAppLink(r)} target="_blank" rel="noopener noreferrer">Send Now</a>
+                            {r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
+                              <a className="sr-btn-wa" href={`/dashboard/invoices/${r.invoice_id}?followup=1`}>Prepare follow-up</a>
+                            )}
                             <button className="sr-btn-skip" onClick={() => handleSkip(r.id)}>Skip</button>
                           </div>
                         </div>

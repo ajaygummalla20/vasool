@@ -1,14 +1,14 @@
 # ⚡ Settlr — MSME Financial Operating System
 
 > **The all-in-one financial operating system purpose-built for Indian freelancers, contractors, agencies, and MSMEs.**  
-> Seamless GST invoicing, MSMED Act 2006 statutory interest enforcement, NPCI UPI QR settlements, TDS ledgers, and AI-powered contract risk analysis.
+> Seamless GST invoicing, editable invoice follow-ups, NPCI UPI QR settlements, TDS ledgers, and AI-powered contract risk analysis.
 
 ---
 
 ## 🚀 Key Capabilities
 
 - **Smart GST & Proforma Invoicing**: Automatic Intra-state (CGST+SGST) and Inter-state (IGST) tax computation, GST Credit Notes, customizable invoice counters, and GSTR-1 JSON export.
-- **MSMED Act 2006 Statutory Protection**: Automated calculation of Section 15 & 16 compound monthly interest claims at **3x RBI Bank Rate (20.25% p.a.)** for overdue invoices beyond 45 days.
+- **Invoice follow-ups**: Review the exact outstanding balance, ask about approval or the next milestone, edit the message, and share the invoice link through WhatsApp. A sample is available on the homepage without signing in.
 - **Direct-to-Bank NPCI UPI Settlements**: Dynamic UPI QR codes embedded directly in invoices and public payment links for 0% MDR instant bank deposits.
 - **TDS Asset Ledger (Sections 194J & 194C)**: Form 26AS tax withholding tracking, Form 16A reconciliation, and automated WhatsApp reminder templates.
 - **Advance Tax & Section 44ADA Presumptive Planner**: Automatic 50% presumptive profit margin computation with statutory quarterly schedule tracking (June 15, Sept 15, Dec 15, March 15).
@@ -123,7 +123,6 @@ In Supabase -> **Authentication** -> **URL Configuration**:
 
 ## ⚖️ Indian Statutory Compliance Checklist
 
-- [x] **MSMED Act 2006 (Sections 15 & 16)**: Statutory 45-day credit limit and 3x RBI bank rate compound interest notice.
 - [x] **GST Act 2017**: HSN/SAC directory, Intra/Inter-state tax splitting, GSTR-1 / GSTR-3B tax exports.
 - [x] **Income Tax Act 1961 (Sections 194J & 194C)**: 10%/2%/1% TDS asset ledger and Form 26AS matching.
 - [x] **Section 44ADA Presumptive Taxation**: 50% profit margin and Advance Tax quarterly calendar.

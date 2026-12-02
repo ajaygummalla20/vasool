@@ -107,21 +107,6 @@ export default function RemindersLogPageClient({
     .reduce((acc, r) => acc + Number(r.invoices?.total_amount || 0), 0)
 
   // Generate WhatsApp pre-filled text link
-  const getWhatsAppLink = (r: Reminder) => {
-    const phone = r.invoices?.clients?.whatsapp || r.invoices?.clients?.phone || ''
-    const cleanPhone = phone.replace(/\D/g, '')
-    const formattedPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone
-
-    const clientName = r.invoices?.clients?.name || 'Client'
-    const invNum = r.invoices?.invoice_number || 'Invoice'
-    const amount = r.invoices?.amount_due ? fmtINR(r.invoices.amount_due) : 'the due amount'
-    const days = r.days_overdue || 7
-
-    const message = `Namaste ${clientName} garu, this is a reminder from ${businessName} regarding Invoice #${invNum} for ${amount}, which is overdue by ${days} days. Please click to review and make payment at your earliest convenience. Thank you!`
-
-    return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`
-  }
-
   return (
     <>
       <style>{`
@@ -327,17 +312,9 @@ export default function RemindersLogPageClient({
                             {r.sent_at ? fmtDateTime(r.sent_at) : r.scheduled_at ? `Sch: ${fmtDate(r.scheduled_at)}` : '—'}
                           </td>
                           <td className="rl-td" style={{ textAlign: 'right' }}>
-                            <a
-                              className="rl-wa-btn"
-                              href={getWhatsAppLink(r)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <span>Send Now</span>
-                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
-                                <path d="M5 12h14M12 5l7 7-7 7"/>
-                              </svg>
-                            </a>
+                            {r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
+                              <a className="rl-wa-btn" href={`/dashboard/invoices/${r.invoice_id}?followup=1`}>Prepare follow-up</a>
+                            )}
                           </td>
                         </tr>
                       )
