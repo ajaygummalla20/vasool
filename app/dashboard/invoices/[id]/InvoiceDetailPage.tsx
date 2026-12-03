@@ -69,6 +69,7 @@ interface Invoice {
 }
 
 interface Props {
+  startPayment: boolean
   startFollowUp: boolean
   invoice: Invoice
   invoiceItems: InvoiceItem[]
@@ -166,7 +167,7 @@ function getSupabase() {
 
 // ── Component ──────────────────────────────────────────────────
 export default function InvoiceDetailPage({
-  startFollowUp, invoice, invoiceItems, client, payments, reminders,
+  startPayment, startFollowUp, invoice, invoiceItems, client, payments, reminders,
   senderName, senderGst, senderAddress,
   upiId, bankName, bankAccount, bankIfsc, msmeUdyamNumber,
   userName, userEmail, userId,
@@ -187,11 +188,12 @@ export default function InvoiceDetailPage({
   const [reminderList] = useState<Reminder[]>(reminders)
 
   // Mark as paid modal
-  const [showPaidModal, setShowPaidModal] = useState(false)
+  const [showPaidModal, setShowPaidModal] = useState(startPayment && Number(invoice.amount_due) > 0 && !['paid','draft','cancelled'].includes(invoice.status))
   const [paidMethod, setPaidMethod] = useState<'upi' | 'bank_transfer' | 'cash' | 'cheque' | 'other'>('upi')
   const [paidDateInput, setPaidDateInput] = useState(new Date().toISOString().split('T')[0])
   const [hasTdsDeduction, setHasTdsDeduction] = useState(false)
-  const [tdsSection, setTdsSection] = useState<'194J_10' | '194J_2' | '194C_1'>('194J_10')
+  const [tdsSection, setTdsSection] = useState('194J')
+  const [withheld, setWithheld] = useState('')
   const [marking, setMarking] = useState(false)
   const [markError, setMarkError] = useState('')
 
@@ -275,30 +277,15 @@ export default function InvoiceDetailPage({
       const sb = getSupabase()
       const paidAtISO = new Date(paidDateInput).toISOString()
 
-      await sb.from('invoices').update({
-        status: 'paid',
-        paid_at: paidAtISO,
-        amount_due: 0,
-      }).eq('id', invoice.id)
-
-      const { data: newPayment } = await sb.from('payments').insert({
-        invoice_id: invoice.id,
-        user_id: userId,
-        amount: amountDue,
-        method: paidMethod,
-        payment_method: paidMethod,
-        paid_at: paidAtISO,
-        payment_date: paidAtISO.split('T')[0],
-      }).select().single()
-
-      await sb.from('reminders')
-        .update({ status: 'skipped' })
-        .eq('invoice_id', invoice.id)
-        .eq('status', 'scheduled')
+      const { data: newPayment, error } = await sb.rpc('settle_invoice', {
+        p_invoice_id: invoice.id, p_method: paidMethod, p_paid_at: paidAtISO,
+        p_withheld: hasTdsDeduction ? Number(withheld) : 0, p_section: hasTdsDeduction ? tdsSection : null,
+      }).single<Payment>()
+      if (error) throw error
 
       setInvStatus('paid')
       setAmountDue(0)
-      setPaidAt(paidAtISO)
+      setPaidAt(newPayment?.paid_at || paidAtISO)
       if (newPayment) setPaymentsList(p => [newPayment, ...p])
       setShowPaidModal(false)
     } catch (e) {
@@ -664,17 +651,17 @@ export default function InvoiceDetailPage({
         {followUp && <FollowUp invoice={followUp} onClose={() => setFollowUp(null)} />}
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="id-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="id-main ws-main">
 
           {/* Topbar */}
-          <div className="id-top">
+          <div className="id-top ws-header">
             <div className="id-top-left">
               <button className="id-back" onClick={() => router.push('/dashboard/invoices')} title="Back to invoices">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.65)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M19 12H5M12 5l-7 7 7 7" />
                 </svg>
               </button>
-              <div className="id-top-inv">{invoice.invoice_number}</div>
+              <div role="heading" aria-level={1} className="id-top-inv ws-title">{invoice.invoice_number}</div>
               <div className="id-badge" style={{ background: cfg.bg, color: cfg.color }}>
                 <div className="id-badge-dot" style={{ background: cfg.dot }} />
                 {cfg.label}
@@ -737,7 +724,7 @@ export default function InvoiceDetailPage({
                   Send Reminder
                 </button>
               )}
-              {!isPaid && (
+              {!isPaid && !['draft', 'cancelled'].includes(invStatus) && Number(amountDue) > 0 && (
                 <button className="id-btn-primary" onClick={() => setShowPaidModal(true)}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M20 6L9 17l-5-5" />
@@ -772,7 +759,7 @@ export default function InvoiceDetailPage({
           )}
 
           {/* Content grid */}
-          <div className="id-content">
+          <div className="id-content ws-body">
 
             {/* ── LEFT: Invoice Document ── */}
             <div className="id-invoice-card">
@@ -913,7 +900,7 @@ export default function InvoiceDetailPage({
 
               {/* Dynamic NPCI UPI QR Code Card */}
               {!isPaid && (
-                <div className="id-card" style={{ border: '1px solid rgba(27,94,59,.2)', background: 'linear-gradient(135deg, rgba(27,94,59,.04), rgba(27,94,59,.01))' }}>
+                <div className="id-card ws-panel" style={{ border: '1px solid rgba(27,94,59,.2)', background: 'linear-gradient(135deg, rgba(27,94,59,.04), rgba(27,94,59,.01))' }}>
                   <div className="id-card-hdr" style={{ borderBottom: '1px solid rgba(27,94,59,.1)' }}>
                     <span className="id-card-title" style={{ color: '#1B5E3B', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
@@ -983,12 +970,12 @@ export default function InvoiceDetailPage({
                 </div>
               )}
 
-              <div className="id-card">
+              <div className="id-card ws-panel">
                 <div className="id-card-hdr"><span className="id-card-title">Follow-up records</span></div>
                 <div className="id-card-body"><button className="id-btn-wa" onClick={() => setShowSummary(true)}>View invoice summary</button></div>
               </div>
               {/* Status Timeline */}
-              <div className="id-card">
+              <div className="id-card ws-panel">
                 <div className="id-card-hdr">
                   <span className="id-card-title">Status Timeline</span>
                 </div>
@@ -1053,7 +1040,7 @@ export default function InvoiceDetailPage({
 
               {/* Payment History */}
               {paymentsList.length > 0 && (
-                <div className="id-card">
+                <div className="id-card ws-panel">
                   <div className="id-card-hdr">
                     <span className="id-card-title">Payment History</span>
                   </div>
@@ -1075,7 +1062,7 @@ export default function InvoiceDetailPage({
               )}
 
               {/* Reminder History */}
-              <div className="id-card">
+              <div className="id-card ws-panel">
                 <div className="id-card-hdr">
                   <span className="id-card-title">Reminder History</span>
                   {!isPaid && (
@@ -1401,25 +1388,16 @@ export default function InvoiceDetailPage({
 
               {hasTdsDeduction && (
                 <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed rgba(26,20,13,.12)' }}>
-                  <div className="id-modal-label" style={{ marginTop: 0 }}>TDS Section & Rate</div>
-                  <select
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(26,20,13,.15)', background: 'white', fontSize: 12, fontFamily: 'inherit', color: '#1A140D', colorScheme: 'light' }}
-                    value={tdsSection}
-                    onChange={e => setTdsSection(e.target.value as any)}
-                  >
-                    <option value="194J_10" style={{ backgroundColor: '#FFFFFF', color: '#1A140D' }}>Section 194J — 10% (Technical / Professional Services)</option>
-                    <option value="194J_2" style={{ backgroundColor: '#FFFFFF', color: '#1A140D' }}>Section 194J — 2% (Call Center / Software)</option>
-                    <option value="194C_1" style={{ backgroundColor: '#FFFFFF', color: '#1A140D' }}>Section 194C — 1% (Contractor / Works)</option>
-                  </select>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#633806', marginTop: 8, background: '#FAEEDA', padding: '6px 10px', borderRadius: 6 }}>
-                    <span>TDS Withheld (Claimable in ITR):</span>
-                    <strong>{fmtINR(Math.round(Number(amountDue) * (tdsSection === '194J_10' ? 0.10 : tdsSection === '194J_2' ? 0.02 : 0.01)))}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#085041', marginTop: 4, background: '#E1F5EE', padding: '6px 10px', borderRadius: 6 }}>
-                    <span>Net Bank Deposit:</span>
-                    <strong>{fmtINR(Number(amountDue) - Math.round(Number(amountDue) * (tdsSection === '194J_10' ? 0.10 : tdsSection === '194J_2' ? 0.02 : 0.01)))}</strong>
-                  </div>
+                  <label className="id-modal-label">Section on the payment advice
+                    <select className="id-modal-input" value={tdsSection} onChange={e => setTdsSection(e.target.value)}>
+                      <option value="194J">194J</option><option value="194C">194C</option>
+                    </select>
+                  </label>
+                  <label className="id-modal-label">Amount withheld (₹)
+                    <input className="id-modal-input" type="number" step="0.01" min="0.01"
+                      value={withheld} onChange={e => setWithheld(e.target.value)}/>
+                  </label>
+                  <p>Cash received: {fmtINR(Math.max(0, Number(amountDue) - Number(withheld)))}</p>
                 </div>
               )}
             </div>
@@ -1428,7 +1406,7 @@ export default function InvoiceDetailPage({
 
             <div className="id-modal-actions">
               <button className="id-modal-cancel" onClick={() => setShowPaidModal(false)}>Cancel</button>
-              <button className="id-modal-confirm" onClick={handleMarkPaid} disabled={marking}>
+              <button className="id-modal-confirm" onClick={handleMarkPaid} disabled={marking || !paidDateInput || (hasTdsDeduction && !(Number(withheld) > 0 && Number(withheld) < Number(amountDue)))}>
                 {marking ? 'Saving...' : 'Confirm Payment'}
               </button>
             </div>

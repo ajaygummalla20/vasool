@@ -237,10 +237,10 @@ export default function AddClientPage({ userName = '', userEmail = '' }: { userN
 
       <div className="root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="main ws-main">
 
           {/* Topbar */}
-          <div className="top">
+          <div className="top ws-header">
             <div className="top-l">
               <button className="back" onClick={() => router.push('/dashboard/clients')}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7" /></svg>
@@ -248,7 +248,7 @@ export default function AddClientPage({ userName = '', userEmail = '' }: { userN
               </button>
               <div className="vdiv" />
               <div>
-                <div className="top-title">Add new client</div>
+                <div role="heading" aria-level={1} className="top-title ws-title">Add new client</div>
                 <div className="top-sub">Contact details · Reminder settings</div>
               </div>
             </div>

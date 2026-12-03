@@ -129,34 +129,34 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
 
       <div className="rp-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="rp-main">
-          <div className="rp-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="rp-main ws-main ws-analysis">
+          <div className="rp-top ws-header">
             <div>
-              <div className="rp-title">Revenue Reports & Analytics</div>
+              <div role="heading" aria-level={1} className="rp-title ws-title">Revenue reports</div>
               <div className="rp-sub">Business performance insights, P&L, and overdue aging analysis</div>
             </div>
           </div>
 
-          <div className="rp-content">
+          <div className="rp-content ws-body">
             {/* Top Stats */}
             <div className="rp-stats">
-              <div className="rp-stat">
+              <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Total Invoiced</div>
                 <div className="rp-stat-val" style={{ color: '#FFF' }}>{fmtINR(totalRevenue)}</div>
               </div>
-              <div className="rp-stat">
+              <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Collected</div>
                 <div className="rp-stat-val" style={{ color: '#34D399' }}>{fmtINR(totalCollected)}</div>
               </div>
-              <div className="rp-stat">
+              <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Outstanding</div>
                 <div className="rp-stat-val" style={{ color: '#FBBF24' }}>{fmtINR(totalOutstanding)}</div>
               </div>
-              <div className="rp-stat">
+              <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Total Expenses</div>
                 <div className="rp-stat-val" style={{ color: '#F87171' }}>{fmtINR(totalExpenses)}</div>
               </div>
-              <div className="rp-stat">
+              <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Net Profit</div>
                 <div className="rp-stat-val" style={{ color: netProfit >= 0 ? '#34D399' : '#F87171' }}>{fmtINR(netProfit)}</div>
               </div>
@@ -170,7 +170,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
               <button className={`rp-tab ${tab === 'pnl' ? 'active' : ''}`} onClick={() => setTab('pnl')}>Monthly P&L</button>
             </div>
 
-            <div className="rp-panel">
+            <div className="rp-panel ws-panel">
               {tab === 'revenue' && (
                 <div>
                   <div className="rp-section-title">Monthly Revenue Trend (Last 6 Months)</div>

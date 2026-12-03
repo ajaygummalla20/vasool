@@ -496,10 +496,10 @@ export default function CreateInvoicePage({
 
       <div className="r">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="m">
+        <div id="workspace-content" tabIndex={-1} role="main" className="m ws-main">
 
           {/* Topbar */}
-          <div className="tp">
+          <div className="tp ws-header">
             <div className="tp-l">
               <button className="bk" onClick={() => router.push('/dashboard/invoices')}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
@@ -507,7 +507,7 @@ export default function CreateInvoicePage({
               </button>
               <div className="vd"/>
               <div>
-                <div className="tp-t">Create invoice</div>
+                <div role="heading" aria-level={1} className="tp-t ws-title">Create invoice</div>
                 <div className="tp-s">{invNum} · {new Date(issueDate).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
               </div>
             </div>

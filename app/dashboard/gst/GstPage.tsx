@@ -453,11 +453,11 @@ export default function GstPageClient({
       <div className="gst-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="gst-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="gst-main ws-main">
           {/* Topbar */}
-          <div className="gst-top">
+          <div className="gst-top ws-header">
             <div>
-              <div className="gst-top-title">GST Filing & Tax Hub</div>
+              <div role="heading" aria-level={1} className="gst-top-title ws-title">GST Filing & Tax Hub</div>
               <div className="gst-top-sub">Auto-computed GSTR-1, GSTR-3B liability, JSON export & GST Portal payment guide</div>
             </div>
 
@@ -473,7 +473,7 @@ export default function GstPageClient({
             </div>
           </div>
 
-          <div className="gst-content">
+          <div className="gst-content ws-body">
             {/* Period Switcher */}
             <div className="gst-control-bar">
               <div className="gst-period-deck">
@@ -489,25 +489,25 @@ export default function GstPageClient({
 
             {/* Metrics Motion Grid */}
             <div className="gst-stats-grid">
-              <div className="gst-stat-card">
+              <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">Total Sales Turnover</div>
                 <div className="gst-stat-val">{fmtINR(taxMetrics.totalTurnover)}</div>
                 <div className="gst-stat-sub">From {taxMetrics.totalInvoices} sales invoices</div>
               </div>
 
-              <div className="gst-stat-card">
+              <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">Net Taxable Value</div>
                 <div className="gst-stat-val">{fmtINR(taxMetrics.totalTaxableValue)}</div>
                 <div className="gst-stat-sub">Excludes 18% GST</div>
               </div>
 
-              <div className="gst-stat-card">
+              <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">Total GST Output Tax</div>
                 <div className="gst-stat-val" style={{ color: '#1B5E3B' }}>{fmtINR(taxMetrics.totalGstLiability)}</div>
                 <div className="gst-stat-sub">CGST + SGST + IGST liability</div>
               </div>
 
-              <div className="gst-stat-card">
+              <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">B2B vs B2C Split</div>
                 <div className="gst-stat-val" style={{ fontSize: 18 }}>{taxMetrics.b2bCount} B2B / {taxMetrics.b2cCount} B2C</div>
                 <div className="gst-stat-sub">{taxMetrics.b2bCount} invoices with GSTIN</div>
@@ -548,7 +548,7 @@ export default function GstPageClient({
             </div>
 
             {/* Panel Content */}
-            <div className="gst-panel">
+            <div className="gst-panel ws-panel">
               {/* TAB 1: SUMMARY */}
               {activeTab === 'summary' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

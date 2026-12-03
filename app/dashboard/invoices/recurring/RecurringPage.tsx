@@ -284,10 +284,10 @@ export default function RecurringPage({
 
       <div className="rc-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="rc-main">
-          <div className="rc-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="rc-main ws-main ws-analysis">
+          <div className="rc-top ws-header">
             <div>
-              <div className="rc-title">Recurring Invoices & Retainers</div>
+              <div role="heading" aria-level={1} className="rc-title ws-title">Recurring Invoices & Retainers</div>
               <div className="rc-sub">
                 Automate periodic billing for retainer contracts, AMC agreements, and SaaS subscriptions
               </div>
@@ -311,31 +311,31 @@ export default function RecurringPage({
             </button>
           </div>
 
-          <div className="rc-content">
+          <div className="rc-content ws-body">
             {/* Stats */}
             <div className="rc-stats">
-              <div className="rc-stat">
+              <div className="rc-stat ws-stat">
                 <div className="rc-stat-label">Active Retainers</div>
                 <div className="rc-stat-val" style={{ color: '#34D399' }}>
                   {stats.activeCount}
                 </div>
                 <div className="rc-stat-sub">of {stats.totalCount} total schedules</div>
               </div>
-              <div className="rc-stat">
+              <div className="rc-stat ws-stat">
                 <div className="rc-stat-label">Estimated MRR</div>
                 <div className="rc-stat-val" style={{ color: '#FFF' }}>
                   {fmtINR(stats.mrr)}
                 </div>
                 <div className="rc-stat-sub">Monthly Recurring Revenue</div>
               </div>
-              <div className="rc-stat">
+              <div className="rc-stat ws-stat">
                 <div className="rc-stat-label">Annual Run Rate (ARR)</div>
                 <div className="rc-stat-val" style={{ color: '#60A5FA' }}>
                   {fmtINR(stats.annualized)}
                 </div>
                 <div className="rc-stat-sub">Projected annual retainer cashflow</div>
               </div>
-              <div className="rc-stat">
+              <div className="rc-stat ws-stat">
                 <div className="rc-stat-label">Next Invoice Due</div>
                 <div className="rc-stat-val" style={{ fontSize: 18 }}>
                   {templates[0]?.next_due ? fmtDate(templates[0].next_due) : '—'}
@@ -355,7 +355,7 @@ export default function RecurringPage({
                 {templates.map((tpl) => (
                   <div
                     key={tpl.id}
-                    className="rc-card"
+                    className="rc-card ws-panel"
                     style={{ opacity: tpl.is_active ? 1 : 0.6 }}
                   >
                     <div className="rc-card-top">

@@ -184,27 +184,27 @@ export default function ScheduledRemindersClient({
       <div className="sr-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="sr-main">
-          <div className="sr-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="sr-main ws-main">
+          <div className="sr-top ws-header">
             <div>
-              <div className="sr-top-title">Scheduled Reminders</div>
+              <div role="heading" aria-level={1} className="sr-top-title ws-title">Scheduled Reminders</div>
               <div className="sr-top-sub">Upcoming WhatsApp payment follow-ups</div>
             </div>
             <input className="sr-search" placeholder="Search client or invoice..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
 
-          <div className="sr-content">
+          <div className="sr-content ws-body">
             {/* Stats */}
             <div className="sr-stats">
-              <div className="sr-stat">
+              <div className="sr-stat ws-stat">
                 <div className="sr-stat-label">Pending Reminders</div>
                 <div className="sr-stat-val" style={{ color: '#185FA5' }}>{totalScheduled}</div>
               </div>
-              <div className="sr-stat">
+              <div className="sr-stat ws-stat">
                 <div className="sr-stat-label">Outstanding Value</div>
                 <div className="sr-stat-val">{fmtINR(totalValue)}</div>
               </div>
-              <div className="sr-stat">
+              <div className="sr-stat ws-stat">
                 <div className="sr-stat-label">Overdue Reminders</div>
                 <div className="sr-stat-val" style={{ color: overdueCount > 0 ? '#C0392B' : '#1B5E3B' }}>{overdueCount}</div>
               </div>
@@ -235,7 +235,7 @@ export default function ScheduledRemindersClient({
                       const client = r.invoices?.clients
                       const inv = r.invoices
                       return (
-                        <div className="sr-card" key={r.id}>
+                        <div className="sr-card ws-panel" key={r.id}>
                           <div className="sr-day-badge" style={{ background: dayCfg.bg }}>
                             <span className="sr-day-badge-label" style={{ color: dayCfg.color }}>Day {r.days_overdue || '?'}</span>
                           </div>

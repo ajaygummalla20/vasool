@@ -208,10 +208,10 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
 
       <div className="pp-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="pp-main">
-          <div className="pp-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="pp-main ws-main ws-analysis">
+          <div className="pp-top ws-header">
             <div>
-              <div className="pp-title">Proposals & Estimates</div>
+              <div role="heading" aria-level={1} className="pp-title ws-title">Proposals & Estimates</div>
               <div className="pp-sub">Send quotes to clients → convert accepted proposals to invoices in 1 click</div>
             </div>
             <button style={{ background: 'linear-gradient(135deg,#10B981,#059669)', border: 'none', borderRadius: 10, padding: '10px 20px', color: '#FFF', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: "'Outfit',sans-serif", boxShadow: '0 4px 16px rgba(16,185,129,.35)' }} onClick={() => setShowModal(true)}>
@@ -219,22 +219,22 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
             </button>
           </div>
 
-          <div className="pp-content">
+          <div className="pp-content ws-body">
             {/* Stats */}
             <div className="pp-stats">
-              <div className="pp-stat">
+              <div className="pp-stat ws-stat">
                 <div className="pp-stat-label">Total Proposals</div>
                 <div className="pp-stat-val" style={{ color: '#FFF' }}>{stats.total}</div>
               </div>
-              <div className="pp-stat">
+              <div className="pp-stat ws-stat">
                 <div className="pp-stat-label">Sent & Pending</div>
                 <div className="pp-stat-val" style={{ color: '#60A5FA' }}>{stats.sent}</div>
               </div>
-              <div className="pp-stat">
+              <div className="pp-stat ws-stat">
                 <div className="pp-stat-label">Accepted</div>
                 <div className="pp-stat-val" style={{ color: '#34D399' }}>{stats.accepted}</div>
               </div>
-              <div className="pp-stat">
+              <div className="pp-stat ws-stat">
                 <div className="pp-stat-label">Total Value</div>
                 <div className="pp-stat-val" style={{ color: '#FFF', fontSize: 18 }}>{fmtINR(stats.totalVal)}</div>
               </div>
@@ -248,7 +248,7 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
                 {proposals.map(p => {
                   const cfg = STATUS_CFG[p.status] || STATUS_CFG.draft
                   return (
-                    <div key={p.id} className="pp-card">
+                    <div key={p.id} className="pp-card ws-panel">
                       <div className="pp-card-top">
                         <div>
                           <div className="pp-card-title">{p.title}</div>

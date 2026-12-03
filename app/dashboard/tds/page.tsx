@@ -26,7 +26,7 @@ export default async function TDSRoute() {
   // Fetch payments
   const { data: payments } = await supabase
     .from('payments')
-    .select('id, invoice_id, amount, method, paid_at, created_at')
+    .select('id, invoice_id, amount, withheld_amount, withheld_section, method, paid_at, created_at')
     .eq('user_id', user.id)
     .order('paid_at', { ascending: false })
 

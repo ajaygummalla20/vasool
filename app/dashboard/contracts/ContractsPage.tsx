@@ -596,10 +596,10 @@ export default function ContractsPageClient({
       <div className="co-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="co-main">
-          <div className="co-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="co-main ws-main">
+          <div className="co-top ws-header">
             <div>
-              <div className="co-top-title">Contracts</div>
+              <div role="heading" aria-level={1} className="co-top-title ws-title">Contracts</div>
               <div className="co-top-sub">AI-powered contract analysis</div>
             </div>
             <button className="co-btn-primary" onClick={() => setShowAddModal(true)}>
@@ -608,17 +608,17 @@ export default function ContractsPageClient({
             </button>
           </div>
 
-          <div className="co-content">
+          <div className="co-content ws-body">
             <div className="co-stats">
-              <div className="co-stat">
+              <div className="co-stat ws-stat">
                 <div className="co-stat-label">Total Contracts</div>
                 <div className="co-stat-val">{totalContracts}</div>
               </div>
-              <div className="co-stat">
+              <div className="co-stat ws-stat">
                 <div className="co-stat-label">Linked to Clients</div>
                 <div className="co-stat-val">{linkedCount} / {totalContracts}</div>
               </div>
-              <div className="co-stat">
+              <div className="co-stat ws-stat">
                 <div className="co-stat-label">Active Value</div>
                 <div className="co-stat-val">{fmtINR(activeValue)}</div>
               </div>
@@ -641,7 +641,7 @@ export default function ContractsPageClient({
                   const rc = riskCounts(c)
                   const hasAnalysis = c.ai_analysis && ((c.ai_analysis.risks?.length || 0) > 0 || (c.ai_analysis.missing_clauses?.length || 0) > 0 || c.ai_analysis.summary)
                   return (
-                    <div className="co-card" key={c.id}>
+                    <div className="co-card ws-panel" key={c.id}>
                       <div className="co-card-body" onClick={() => router.push(`/dashboard/contracts/${c.id}`)} style={{ cursor: 'pointer' }}>
                         <div className="co-card-title">{c.title}</div>
                         {c.clients ? <div className="co-card-client">{c.clients.name}</div> : <div className="co-card-no-client">No client linked</div>}

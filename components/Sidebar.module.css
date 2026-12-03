@@ -1,0 +1,23 @@
+.rail,.drawerInner,.mobileBar{background:#153d34;color:#f5f1df;font-family:var(--font-sans),Arial,sans-serif}
+.rail,.drawerInner{display:flex;flex-direction:column;width:220px;height:100dvh;box-sizing:border-box}
+.rail{position:fixed;inset:0 auto 0 0;z-index:60}
+.brand,.mobileBar{display:flex;align-items:center;justify-content:space-between}
+.brand{padding:15px 22px 12px;border-bottom:1px solid #426056}
+.brand a,.mobileBar a{font: bold 34px/1 Georgia,serif;letter-spacing:-2px;text-decoration:none;color:#fff9e9}
+.brand span,.mobileBar span{color:#e6b865}
+.links{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;padding:2px 12px 12px}
+.links section{margin-top:15px}
+.links h2{font:600 10px/1.4 Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#b6cdc1;margin:0 10px 5px}
+.links a{display:flex;align-items:center;gap:11px;padding:7px 10px;color:#e6eee5;font:500 13px/1.3 Arial,sans-serif;text-decoration:none;border-radius:5px}
+.links a:hover{background:#245044}.links a[aria-current]{background:#dfebd9;color:#123e31;font-weight:700}
+.links svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.account{border-top:1px solid #426056;padding:12px 22px;display:grid;gap:2px;font:13px/1.4 Arial,sans-serif}
+.account span{overflow:hidden;text-overflow:ellipsis;color:#c6d7cb;white-space:nowrap;font-size:11px}
+.account button,.brand button,.mobileBar button{color:inherit;background:transparent;border:0;cursor:pointer}
+.account button{width:fit-content;padding:5px 0;font-size:12px;text-decoration:underline}.brand button{font-size:25px}
+.mobileBar,.drawer{display:none}.skip{position:fixed;left:12px;top:-80px;z-index:200;background:white;color:#123e31;padding:12px}.skip:focus{top:8px}
+@media(max-width:900px){
+ .rail{display:none}.mobileBar{display:flex;position:fixed;inset:0 0 auto;height:52px;padding:0 16px;z-index:55}.mobileBar a{font-size:28px}.mobileBar button{font:600 14px Arial;padding:10px}
+ .drawer[open]{display:block;margin:0;padding:0;border:0;max-height:none;height:100dvh;max-width:90vw;width:278px;background:#153d34}.drawerInner{width:100%}.drawer::backdrop{background:#091e19a8}.links a{min-height:36px}
+}
+@media print{.rail,.mobileBar,.drawer,.skip{display:none!important}}
