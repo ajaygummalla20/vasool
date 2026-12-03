@@ -254,7 +254,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
             </div>
 
             {/* Instant Scan & Pay (UPI) & Bank Details */}
-            {invoice.status !== 'paid' && (sender.upiId || sender.bankAccount) && (
+            {!['paid', 'cancelled', 'draft'].includes(invoice.status) && (invoice.amount_due ?? invoice.total_amount) > 0 && (sender.upiId || sender.bankAccount) && (
               <div style={{ background: 'linear-gradient(135deg, rgba(27,94,59,.06), rgba(27,94,59,.02))', border: '1px solid rgba(27,94,59,.2)', borderRadius: 12, padding: '18px 22px', margin: '20px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#1B5E3B', textTransform: 'uppercase', letterSpacing: '.06em', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -291,7 +291,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
                         {copied ? 'Copied' : 'Copy UPI ID'}
                       </button>
                       <a
-                        href={`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due || invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`}
+                        href={`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due ?? invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`}
                         style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, borderRadius: 6, border: 'none', background: '#1B5E3B', color: 'white', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', fontFamily: "'DM Sans', sans-serif" }}
                       >
                         Pay on UPI App
@@ -304,7 +304,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
                   <div style={{ textAlign: 'center', flexShrink: 0 }}>
                     <div style={{ background: 'white', padding: 6, borderRadius: 8, border: '1px solid rgba(0,0,0,.08)', display: 'inline-block', boxShadow: '0 2px 6px rgba(0,0,0,.05)' }}>
                       <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due || invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`)}`}
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due ?? invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`)}`}
                         alt="Scan & Pay"
                         style={{ width: 110, height: 110, display: 'block' }}
                       />

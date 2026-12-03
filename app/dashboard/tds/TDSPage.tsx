@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { whatsappNumber } from '@/app/lib/follow-up'
 import Sidebar from '@/components/Sidebar'
 
 interface Client {
@@ -164,7 +165,7 @@ export default function TDSPage({
 
   // 1-Click WhatsApp reminder for Form 16A
   const handleSendForm16Reminder = (rec: any) => {
-    const phone = (rec.clients?.whatsapp || rec.clients?.phone || '').replace(/\D/g, '')
+    const phone = whatsappNumber(rec.clients?.whatsapp || rec.clients?.phone || '')
     if (!phone) {
       alert('No phone/WhatsApp number available for this client.')
       return
@@ -173,7 +174,7 @@ export default function TDSPage({
     const msg = encodeURIComponent(
       `Hi ${clientName},\n\nHope you are doing well. This is a request regarding TDS Form 16A certificate for Invoice ${rec.invoice_number} (TDS Deducted: ${fmtINR(rec.tdsAmount)} under Section ${rec.section}).\n\nKindly share the Form 16A for ${rec.fy} at your earliest convenience for our Income Tax filing and 26AS reconciliation.\n\nThank you,\n${userName}`
     )
-    window.open(`https://wa.me/91${phone}?text=${msg}`, '_blank')
+    window.open(`https://wa.me/${phone}?text=${msg}`, '_blank')
   }
 
   // Sanitize cell values for CSV injection safety

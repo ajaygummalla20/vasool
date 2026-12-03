@@ -3,6 +3,8 @@
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
+import FollowUp from '@/components/FollowUp'
+import type { FollowUpInvoice } from '@/app/lib/follow-up'
 import Sidebar from '@/components/Sidebar'
 
 // ── Types ──────────────────────────────────────────────────────
@@ -12,7 +14,7 @@ interface Client {
 }
 
 interface Invoice {
-  id: string; invoice_number: string; status: string
+  id: string; invoice_number: string; payment_token: string | null; status: string
   total_amount: number; amount_due: number
   issue_date: string; due_date: string
   sent_at: string | null; paid_at: string | null
@@ -70,6 +72,7 @@ function getSupabase() {
 export default function InvoicesListPage({
   userName, userEmail, userId, initialInvoices,
 }: Props) {
+  const [followUp, setFollowUp] = useState<FollowUpInvoice | null>(null)
   const router = useRouter()
   const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices)
   const [search, setSearch] = useState('')
@@ -161,16 +164,18 @@ export default function InvoicesListPage({
   const sendReminder = (inv: Invoice) => {
     setMenuOpen(null)
     const client = inv.clients
-    if (!client?.whatsapp && !client?.phone) {
-      alert('No WhatsApp number found for this client. Add one in the Clients section.')
+    if (Number(inv.amount_due) <= 0 || ['draft', 'cancelled', 'paid'].includes(inv.status)) {
+      alert('Select an issued invoice with an outstanding balance.')
       return
     }
-    const phone = (client.whatsapp || client.phone || '').replace(/\D/g, '')
-    const days = daysOverdue(inv.due_date)
-    const msg = encodeURIComponent(
-      `Hi ${client.name},\n\nThis is a gentle reminder that Invoice ${inv.invoice_number} for ${fmtINR(Number(inv.amount_due))} is ${days > 0 ? `${days} days overdue` : 'due soon'}.\n\nKindly process the payment at your earliest convenience.\n\nThank you.`
-    )
-    window.open(`https://wa.me/91${phone}?text=${msg}`, '_blank')
+    setFollowUp({
+      name: client?.name || 'Finance team',
+      number: inv.invoice_number,
+      balance: Number(inv.amount_due),
+      dueDate: fmtDate(inv.due_date),
+      phone: client?.whatsapp || client?.phone,
+      token: inv.payment_token,
+    })
   }
 
   return (
@@ -294,6 +299,7 @@ export default function InvoicesListPage({
       `}</style>
 
       <div className="il-root">
+        {followUp && <FollowUp invoice={followUp} onClose={() => setFollowUp(null)} />}
         <Sidebar userName={userName} userEmail={userEmail} />
 
         <div className="il-main">

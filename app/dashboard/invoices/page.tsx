@@ -17,7 +17,7 @@ export default async function InvoicesPage() {
   const { data: invoices } = await supabase
     .from('invoices')
     .select(`
-      id, invoice_number, status, total_amount, amount_due,
+      id, invoice_number, payment_token, status, total_amount, amount_due,
       issue_date, due_date, sent_at, paid_at, created_at,
       clients ( id, name, company_name, whatsapp, phone )
     `)

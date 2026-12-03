@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     default: "Settlr — MSME Invoicing, GST & Payment Recovery OS",
     template: "%s | Settlr",
   },
-  description: "Automated GST invoicing, 45-day MSMED Act statutory protection, dynamic NPCI UPI QR billing, and AI cashflow forecasting for Indian MSMEs & contractors.",
+  description: "Track agency invoices, review outstanding balances and prepare a personal payment follow-up.",
   keywords: [
     "MSME Invoicing",
     "GST Invoicing Software India",
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Settlr — MSME Invoicing, GST & Payment Recovery OS",
-    description: "Automated GST invoicing, MSMED Act interest calculations, and instant UPI QR payments.",
+    description: "Invoice tracking and editable payment follow-ups for Indian studios.",
     images: ["/settlr-logo.png"],
   },
   manifest: "/manifest.json",
@@ -54,18 +54,14 @@ const jsonLd = {
   "name": "Settlr",
   "operatingSystem": "Web",
   "applicationCategory": "BusinessApplication",
-  "description": "Automated GST invoicing, MSMED Act 2006 compound late interest calculations, dynamic UPI QR billing, and tax compliance for Indian MSMEs.",
+  "description": "Invoice tracking and payment follow-ups for Indian studios.",
   "url": "https://usesettlr.in",
   "offers": {
     "@type": "Offer",
     "price": "0",
     "priceCurrency": "INR"
   },
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.9",
-    "ratingCount": "128"
-  }
+
 };
 
 export default function RootLayout({

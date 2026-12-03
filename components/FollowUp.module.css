@@ -1,0 +1,9 @@
+.dialog {position:fixed;inset:0;margin:auto;width:min(94vw,34rem);height:fit-content;max-height:90dvh;border:0;border-radius:16px;padding:0}
+.dialog::backdrop {background:#102b21aa}
+.card {background:white;color:#152e24;border:1px solid #cad9ce;border-radius:16px;padding:clamp(16px,4vw,30px);font:16px/1.45 'DM Sans',sans-serif;text-align:left}
+.card h2 {margin:0 0 16px;font-size:24px}
+.card label {display:block;font-weight:600;margin:16px 0}
+.card select,.card textarea {display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid #a8b6ac;border-radius:6px;padding:9px;font:inherit;color:#153729;background:white}
+.actions {display:flex;gap:8px;flex-wrap:wrap}
+.actions button,.actions a {border:1px solid #235f48;border-radius:6px;background:white;color:#174d36;padding:8px 12px;font:inherit;cursor:pointer}
+.card p {font-size:14px;margin:8px 0 0}

@@ -3,10 +3,11 @@ import { createClient } from '@/app/lib/supabase-server'
 import InvoiceDetailPage from './InvoiceDetailPage'
 
 interface PageProps {
+  searchParams: Promise<{ followup?: string }>
   params: Promise<{ id: string }>
 }
 
-export default async function InvoiceDetailRoute({ params }: PageProps) {
+export default async function InvoiceDetailRoute({ params, searchParams }: PageProps) {
   const { id } = await params
   const supabase = await createClient()
 
@@ -64,6 +65,7 @@ export default async function InvoiceDetailRoute({ params }: PageProps) {
 
   return (
     <InvoiceDetailPage
+      startFollowUp={(await searchParams).followup === '1'}
       invoice={invoice as any}
       invoiceItems={((invoice.invoice_items as any) || []).sort((a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order)}
       client={(invoice.clients as any) || null}

@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
+import FollowUp from '@/components/FollowUp'
+import type { FollowUpInvoice } from '@/app/lib/follow-up'
 import Sidebar from '@/components/Sidebar'
 
 // ── Types ──────────────────────────────────────────────────────
@@ -65,6 +67,7 @@ interface Invoice {
 }
 
 interface Props {
+  startFollowUp: boolean
   invoice: Invoice
   invoiceItems: InvoiceItem[]
   client: Client | null
@@ -161,11 +164,18 @@ function getSupabase() {
 
 // ── Component ──────────────────────────────────────────────────
 export default function InvoiceDetailPage({
-  invoice, invoiceItems, client, payments, reminders,
+  startFollowUp, invoice, invoiceItems, client, payments, reminders,
   senderName, senderGst, senderAddress,
   upiId, bankName, bankAccount, bankIfsc, msmeUdyamNumber,
   userName, userEmail, userId,
 }: Props) {
+  const [followUp, setFollowUp] = useState<FollowUpInvoice | null>(() => {
+    if (!startFollowUp) return null
+    if (invoice.amount_due <= 0 || ['draft', 'paid', 'cancelled'].includes(invoice.status)) return null
+    return {name: client?.name || 'Finance team', number: invoice.invoice_number,
+      balance: Number(invoice.amount_due), dueDate: fmtDate(invoice.due_date),
+      phone: client?.whatsapp || client?.phone, token: invoice.payment_token}
+  })
   const router = useRouter()
 
   const [invStatus, setInvStatus] = useState(invoice.status)
@@ -196,7 +206,7 @@ export default function InvoiceDetailPage({
   const [savingAccount, setSavingAccount] = useState(false)
 
   // MSMED Legal Notice Modal
-  const [showMsmeModal, setShowMsmeModal] = useState(false)
+  const [showSummary, setShowSummary] = useState(false)
   const [copiedNotice, setCopiedNotice] = useState(false)
 
   const isPaid = invStatus === 'paid'
@@ -236,61 +246,16 @@ export default function InvoiceDetailPage({
     }
   }
 
-  // ── MSMED Act 2006 (Section 15 & 16) Calculation ──
-  const issueDateObj = new Date(invoice.issue_date)
-  const msmeMaxDateObj = new Date(issueDateObj.getTime() + 45 * 86400000)
-  const daysPast45 = Math.max(0, Math.floor((Date.now() - msmeMaxDateObj.getTime()) / 86400000))
-  // 3x RBI Bank Rate (RBI Bank Rate is 6.75% -> 3x = 20.25% p.a. compounded monthly)
-  const monthsDelayed = daysPast45 / 30.416
-  const statutoryInterest = daysPast45 > 0
-    ? Math.round(Number(amountDue) * (Math.pow(1 + (0.2025 / 12), monthsDelayed) - 1))
-    : 0
-  const totalMsmeClaim = Number(amountDue) + statutoryInterest
-
-  // Formal Legal Notice Generator
-  const legalNoticeText = `FORMAL DEMAND NOTICE UNDER SECTIONS 15, 16 & 18 OF THE MSMED ACT, 2006
-
-Date: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
-
-To:
-The Managing Director / Finance Dept,
-${client?.company_name || client?.name || 'Buyer Enterprise'}
-${client?.address || ''} ${[client?.city, client?.state].filter(Boolean).join(', ')}
-
-From:
-${senderName || userName}
-${msmeUdyamNumber ? `MSME Udyam Reg. No.: ${msmeUdyamNumber}` : ''}
-${senderGst ? `GSTIN: ${senderGst}` : ''}
-${senderAddress}
-
-SUBJECT: STATUTORY DEMAND NOTICE FOR IMMEDIATE PAYMENT OF OUTSTANDING INVOICE NO. ${invoice.invoice_number} WITH COMPOUND INTEREST UNDER SECTION 16 OF THE MSMED ACT, 2006
-
-Dear Sir / Madam,
-
-1. This is a formal legal demand regarding Tax Invoice No. ${invoice.invoice_number} issued on ${fmtDate(invoice.issue_date)} for an amount of ${fmtINR(Number(amountDue))} for services rendered / goods supplied.
-
-2. In accordance with Section 15 of the Micro, Small and Medium Enterprises Development (MSMED) Act, 2006, the statutory payment period cannot exceed 45 days from the date of acceptance. The statutory credit period expired on ${fmtDate(msmeMaxDateObj.toISOString())}.
-
-3. As on today, the invoice has been delayed by ${daysPast45} day(s) beyond the 45-day statutory cap. Under Section 16 of the MSMED Act, 2006, the buyer is liable to pay compound interest with monthly rests to the supplier on that amount from the appointed day at three times (3x) the bank rate notified by the Reserve Bank of India (currently 20.25% p.a.).
-
-SUMMARY OF STATUTORY CLAIM:
-• Principal Invoice Amount: ${fmtINR(Number(amountDue))}
-• Days Delayed Beyond 45-Day Statutory Cap: ${daysPast45} days
-• Statutory Compound Interest @ 20.25% p.a. (3x RBI Rate): ${fmtINR(statutoryInterest)}
-• TOTAL RECOVERABLE AMOUNT UNDER LAW: ${fmtINR(totalMsmeClaim)}
-
-4. You are hereby called upon to remit the total outstanding amount of ${fmtINR(totalMsmeClaim)} within 7 (seven) days of receipt of this notice, failing which we shall be constrained to initiate formal proceedings before the Micro & Small Enterprise Facilitation Council (MSEFC) under Section 18 of the MSMED Act, 2006 (MSME Samadhaan Portal) without any further notice, at your entire risk as to costs and consequences.
-
-Payment Details for Remittance:
-• Account Name: ${senderName || userName}
-• Bank Name: ${bankName || 'Bank'}
-• Account Number: ${bankAccount || '—'}
-• IFSC Code: ${bankIfsc || '—'}
-• UPI ID: ${effectiveUpi || '—'}
-
-Yours faithfully,
-For ${senderName || userName}
-Authorized Signatory`
+  const summaryText = [
+    'INVOICE FOLLOW-UP SUMMARY',
+    'Invoice: ' + invoice.invoice_number,
+    'From: ' + (senderName || userName),
+    'Client: ' + (client?.company_name || client?.name || 'Client'),
+    'Issued: ' + fmtDate(invoice.issue_date),
+    'Due: ' + fmtDate(invoice.due_date),
+    'Outstanding: ' + Number(amountDue).toLocaleString('en-IN', {style: 'currency', currency: 'INR'}),
+    'Status: ' + invStatus,
+  ].join('\n')
 
   // ── Compute totals ──
   const subtotal = invoiceItems.reduce((s, i) => s + i.quantity * i.unit_price, 0)
@@ -347,16 +312,18 @@ Authorized Signatory`
 
   // ── Send WhatsApp reminder ──
   const sendReminder = () => {
-    if (!client?.whatsapp && !client?.phone) {
-      alert('No WhatsApp number for this client. Add one in the Clients section.')
+    if (Number(amountDue) <= 0 || ['draft', 'cancelled', 'paid'].includes(invStatus)) {
+      alert('Select an issued invoice with an outstanding balance.')
       return
     }
-    const phone = (client.whatsapp || client.phone || '').replace(/\D/g, '')
-    const days = daysOverdue(invoice.due_date)
-    const msg = encodeURIComponent(
-      `Hi ${client.name},\n\nThis is a gentle reminder that Invoice ${invoice.invoice_number} for ${fmtINR(Number(amountDue))} is ${days > 0 ? `${days} days overdue` : 'due soon'}.\n\nKindly process the payment at your earliest convenience.\n\nThank you.`
-    )
-    window.open(`https://wa.me/91${phone}?text=${msg}`, '_blank')
+    setFollowUp({
+      name: client?.name || 'Finance team',
+      number: invoice.invoice_number,
+      balance: Number(amountDue),
+      dueDate: fmtDate(invoice.due_date),
+      phone: client?.whatsapp || client?.phone,
+      token: invoice.payment_token,
+    })
   }
 
   // ── Print/PDF ──
@@ -695,6 +662,7 @@ Authorized Signatory`
       `}</style>
 
       <div className="id-root">
+        {followUp && <FollowUp invoice={followUp} onClose={() => setFollowUp(null)} />}
         <Sidebar userName={userName} userEmail={userEmail} />
 
         <div className="id-main">
@@ -1016,54 +984,10 @@ Authorized Signatory`
                 </div>
               )}
 
-              {/* MSMED Act 2006 Statutory Interest & Demand Notice Card */}
-              <div className="id-card" style={{ border: daysPast45 > 0 ? '1px solid rgba(192,57,43,.25)' : '1px solid rgba(26,20,13,.08)' }}>
-                <div className="id-card-hdr" style={{ background: daysPast45 > 0 ? 'rgba(192,57,43,.04)' : undefined }}>
-                  <span className="id-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6, color: daysPast45 > 0 ? '#C0392B' : '#1A140D' }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-                    MSMED Act (Section 15 & 16)
-                  </span>
-                </div>
-                <div className="id-card-body">
-                  <div style={{ fontSize: 11, color: 'rgba(26,20,13,.6)', lineHeight: 1.4 }}>
-                    {daysPast45 > 0 ? (
-                      <div>
-                        <div style={{ color: '#C0392B', fontWeight: 700, marginBottom: 4 }}>
-                          45-Day Statutory Cap Breached ({daysPast45} days overdue)
-                        </div>
-                        <div>Legally accrues compound interest @ <strong>20.25% p.a. (3x RBI Bank Rate)</strong> under Section 16.</div>
-                        <div style={{ background: 'rgba(192,57,43,.06)', border: '1px solid rgba(192,57,43,.15)', borderRadius: 8, padding: 10, marginTop: 8 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#791F1F' }}>
-                            <span>Statutory Interest:</span>
-                            <strong>+{fmtINR(statutoryInterest)}</strong>
-                          </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, color: '#C0392B', marginTop: 4, paddingTop: 4, borderTop: '1px dashed rgba(192,57,43,.2)' }}>
-                            <span>Total Legal Claim:</span>
-                            <span>{fmtINR(totalMsmeClaim)}</span>
-                          </div>
-                        </div>
-                        <button
-                          style={{ width: '100%', marginTop: 10, padding: '8px 12px', borderRadius: 8, border: '1px solid #C0392B', background: '#C0392B', color: 'white', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", boxShadow: '0 2px 8px rgba(192,57,43,.2)' }}
-                          onClick={() => setShowMsmeModal(true)}
-                        >
-                          Generate MSME Legal Notice
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <div>Statutory 45-day protection active. Due by <strong>{fmtDate(msmeMaxDateObj.toISOString())}</strong>.</div>
-                        <button
-                          style={{ marginTop: 8, fontSize: 10, fontWeight: 600, color: '#185FA5', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-                          onClick={() => setShowMsmeModal(true)}
-                        >
-                          Preview MSMED Legal Demand Draft →
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+              <div className="id-card">
+                <div className="id-card-hdr"><span className="id-card-title">Follow-up records</span></div>
+                <div className="id-card-body"><button className="id-btn-wa" onClick={() => setShowSummary(true)}>View invoice summary</button></div>
               </div>
-
               {/* Status Timeline */}
               <div className="id-card">
                 <div className="id-card-hdr">
@@ -1347,7 +1271,7 @@ Authorized Signatory`
               {effectiveUpi && <div style={{ fontSize: 10, color: '#333' }}>UPI VPA: <strong>{effectiveUpi}</strong></div>}
               {bankName && <div style={{ fontSize: 10, color: '#333' }}>Bank: <strong>{bankName}</strong></div>}
               {bankAccount && <div style={{ fontSize: 10, color: '#333' }}>Account No: <strong>{bankAccount}</strong> · IFSC: <strong>{bankIfsc}</strong></div>}
-              {msmeUdyamNumber && <div style={{ fontSize: 9, color: '#666', marginTop: 3 }}>MSME URN: {msmeUdyamNumber} (Protected under Section 15 of MSMED Act 2006)</div>}
+              {msmeUdyamNumber && <div style={{ fontSize: 9, color: '#666', marginTop: 3 }}>MSME URN: {msmeUdyamNumber}</div>}
             </div>
             {qrCodeUrl && (
               <div style={{ textAlign: 'center' }}>
@@ -1372,57 +1296,57 @@ Authorized Signatory`
       </div>
 
       {/* ── MSMED 45-Day Statutory Legal Demand Notice Modal ── */}
-      {showMsmeModal && (
-        <div className="id-modal-overlay" onClick={() => setShowMsmeModal(false)}>
+      {showSummary && (
+        <div className="id-modal-overlay" onClick={() => setShowSummary(false)}>
           <div className="id-modal" style={{ width: 640, maxWidth: '95vw', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
               <div>
                 <div className="id-modal-title" style={{ color: '#C0392B', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C0392B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                  MSMED Statutory Demand Notice
+                  Invoice follow-up summary
                 </div>
                 <div className="id-modal-sub">
-                  Formal pre-filing legal notice under Sections 15, 16 & 18 of the MSMED Act, 2006
+                  Invoice dates and the current recorded balance
                 </div>
               </div>
               <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: 'rgba(192,57,43,.1)', color: '#C0392B' }}>
-                3x RBI Rate: 20.25% p.a.
+                Invoice record
               </span>
             </div>
 
             <div style={{ background: '#F8F7F4', border: '1px solid rgba(0,0,0,.08)', borderRadius: 10, padding: 14, fontFamily: 'monospace', fontSize: 11, color: '#1A140D', whiteSpace: 'pre-wrap', maxHeight: 320, overflowY: 'auto', lineHeight: 1.45 }}>
-              {legalNoticeText}
+              {summaryText}
             </div>
 
             <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
               <button
                 className="id-modal-cancel"
-                onClick={() => setShowMsmeModal(false)}
+                onClick={() => setShowSummary(false)}
               >
                 Close
               </button>
               <button
                 style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #1B5E3B', background: 'white', color: '#1B5E3B', fontWeight: 600, fontSize: 12, cursor: 'pointer', fontFamily: "'DM Sans', sans-serif" }}
                 onClick={() => {
-                  const blob = new Blob([legalNoticeText], { type: 'text/plain;charset=utf-8' })
+                  const blob = new Blob([summaryText], { type: 'text/plain;charset=utf-8' })
                   const url = URL.createObjectURL(blob)
                   const a = document.createElement('a')
                   a.href = url
-                  a.download = `MSME-Notice-${invoice.invoice_number}.txt`
+                  a.download = `Invoice-summary-${invoice.invoice_number}.txt`
                   a.click()
                 }}
               >
-                Download Notice (.txt)
+                Download summary (.txt)
               </button>
               <button
                 style={{ flex: 2, padding: 10, borderRadius: 8, border: 'none', background: 'linear-gradient(135deg,#C0392B,#962D22)', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", boxShadow: '0 4px 14px rgba(192,57,43,.3)' }}
                 onClick={() => {
-                  navigator.clipboard.writeText(legalNoticeText)
+                  navigator.clipboard.writeText(summaryText)
                   setCopiedNotice(true)
                   setTimeout(() => setCopiedNotice(false), 2500)
                 }}
               >
-                {copiedNotice ? 'Copied to Clipboard' : 'Copy Legal Notice'}
+                {copiedNotice ? 'Copied to Clipboard' : 'Copy summary'}
               </button>
             </div>
           </div>
