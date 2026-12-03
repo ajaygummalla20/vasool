@@ -29,6 +29,8 @@ interface Reminder {
   channel: string
   status: string
   scheduled_at: string | null
+  last_opened_at?: string | null
+  open_count?: number
   sent_at: string | null
   days_overdue: number | null
   used_contract_context: boolean | null
@@ -65,6 +67,8 @@ const STATUS_CFG: Record<string, { label: string; bg: string; color: string; dot
   sent:      { label: 'Sent',      bg: '#E1F5EE', color: '#085041', dot: '#1B5E3B' },
   scheduled: { label: 'Scheduled', bg: '#E6F1FB', color: '#0C447C', dot: '#185FA5' },
   skipped:   { label: 'Skipped',   bg: '#F1EFE8', color: '#444441', dot: '#888780' },
+  opened: { label: 'WhatsApp opened', bg: '#edf3ed', color: '#174431', dot: '#347751' },
+  delivered: { label: 'Delivered', bg: '#edf3ed', color: '#174431', dot: '#347751' },
   failed:    { label: 'Failed',    bg: '#FCEBEB', color: '#791F1F', dot: '#C0392B' },
 }
 
@@ -75,14 +79,14 @@ export default function RemindersLogPageClient({
   businessName,
 }: Props) {
   const router = useRouter()
-  const [filter, setFilter] = useState<'all' | 'sent' | 'scheduled' | 'skipped'>('all')
+  const [filter, setFilter] = useState<'all' | 'sent' | 'scheduled' | 'skipped' | 'failed' | 'opened' | 'delivered'>('all')
   const [search, setSearch] = useState('')
 
   // Filtered list
   const filteredReminders = useMemo(() => {
     return reminders.filter(r => {
       // Filter tab
-      if (filter !== 'all' && r.status !== filter) return false
+      if (filter !== 'all' && r.status !== filter && !(filter === 'opened' && r.last_opened_at)) return false
 
       // Search query
       if (search.trim()) {
@@ -190,7 +194,7 @@ export default function RemindersLogPageClient({
           {/* Topbar */}
           <div className="rl-top ws-header">
             <div>
-              <div role="heading" aria-level={1} className="rl-top-title ws-title">Sent reminders</div>
+              <div role="heading" aria-level={1} className="rl-top-title ws-title">Reminder history</div>
               <div className="rl-top-sub">Full audit trail of automated & manual WhatsApp payment follow-ups</div>
             </div>
           </div>
@@ -223,6 +227,7 @@ export default function RemindersLogPageClient({
                   { id: 'all', label: 'All' },
                   { id: 'sent', label: 'Sent' },
                   { id: 'scheduled', label: 'Scheduled' },
+                  { id: 'opened', label: 'Opened' }, { id: 'failed', label: 'Failed' }, {id:'delivered',label:'Delivered'},
                   { id: 'skipped', label: 'Skipped' },
                 ].map(t => (
                   <button
@@ -309,11 +314,12 @@ export default function RemindersLogPageClient({
                             </div>
                           </td>
                           <td className="rl-td" style={{ fontSize: 11, color: 'rgba(26,20,13,.50)' }}>
+                            {r.last_opened_at && <div>WhatsApp opened {fmtDateTime(r.last_opened_at)} · {r.open_count} attempt(s)</div>}
                             {r.sent_at ? fmtDateTime(r.sent_at) : r.scheduled_at ? `Sch: ${fmtDate(r.scheduled_at)}` : '—'}
                           </td>
                           <td className="rl-td" style={{ textAlign: 'right' }}>
-                            {r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
-                              <a className="rl-wa-btn" href={`/dashboard/invoices/${r.invoice_id}?followup=1`}>Prepare follow-up</a>
+                            {r.channel === 'whatsapp' && r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
+                              <a className="rl-wa-btn" href={`/dashboard/invoices/${r.invoice_id}?followup=1&reminder=${r.id}`}>{r.status === 'failed' ? 'Retry via WhatsApp' : 'Prepare follow-up'}</a>
                             )}
                           </td>
                         </tr>

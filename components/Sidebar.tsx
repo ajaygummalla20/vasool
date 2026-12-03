@@ -32,8 +32,9 @@ const NAV: NavItem[] = [
 ]
 
 const NAV2 = [
+  { label: 'Today', path: '/dashboard/today', icon: 'M3 5h18v16H3z M7 3v5 M17 3v5 M3 11h18 M7 15h4' },
   { label: 'Scheduled', path: '/dashboard/reminders/scheduled', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
-  { label: 'Sent log', path: '/dashboard/reminders/log', icon: 'M9 5l7 7-7 7' },
+  { label: 'Reminder history', path: '/dashboard/reminders/log', icon: 'M9 5l7 7-7 7' },
 ]
 
 const NAV3: NavItem[] = [

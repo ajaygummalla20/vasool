@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { followUpText, reasons, whatsappNumber, type FollowUpInvoice } from '@/app/lib/follow-up'
+import { createClient } from '@/app/lib/supabase-client'
 import styles from './FollowUp.module.css'
 
 type Props = { invoice: FollowUpInvoice; onClose?: () => void }
@@ -40,7 +41,14 @@ export default function FollowUp({ invoice, onClose }: Props) {
         try { await navigator.clipboard.writeText(draft); setFeedback('Message copied.') }
         catch { setFeedback('Select the message and copy it manually.') }
       }}>Copy message</button>
-      {onClose && number && draft.trim() && <a href={'https://wa.me/' + number + '?text=' + encodeURIComponent(draft)} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+      {onClose && number && draft.trim() && <a href={'https://wa.me/' + number + '?text=' + encodeURIComponent(draft)} target="_blank" rel="noopener noreferrer" onClick={async () => {
+        if (!invoice.invoiceId) return
+        try {
+          const { error } = await createClient().rpc('record_whatsapp_open', {p_invoice:invoice.invoiceId,p_reminder:invoice.reminderId || null})
+          if (error) throw error
+          setFeedback('WhatsApp link opened. Delivery is unconfirmed.')
+        } catch {setFeedback('WhatsApp link opened, but the attempt could not be saved.')}
+      }}>Open WhatsApp</a>}
       {onClose && <button onClick={onClose}>Close</button>}
     </div>
     <p role="status">{feedback || (onClose && !number ? 'Add a valid client number to open WhatsApp, or copy the message.' : '')}</p>

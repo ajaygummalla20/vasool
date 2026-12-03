@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
     // Fast health query to verify database connectivity
     const { error } = await supabase.from('profiles').select('id').limit(1)
 
-    const dbHealthy = !error || error.code === 'PGRST116' || !error.message.includes('fetch failed')
+    const dbHealthy = !error
 
     return NextResponse.json(
       {
@@ -63,7 +63,6 @@ export async function GET(request: NextRequest) {
         timestamp,
         dependencies: {
           database: dbHealthy ? 'connected' : 'error',
-          databaseDetail: error ? error.message : 'ready',
         },
       },
       {
@@ -80,7 +79,6 @@ export async function GET(request: NextRequest) {
         timestamp,
         dependencies: {
           database: 'unreachable',
-          error: err?.message,
         },
       },
       {

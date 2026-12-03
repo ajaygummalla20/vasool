@@ -41,7 +41,7 @@ export default async function NewInvoicePage({
   const preselectedClientId = typeof selectedClient === 'string' ? selectedClient : ''
   const invoicePrefix = profile?.invoice_prefix || 'INV'
   const invoiceCounter = profile?.invoice_counter || 1
-  const previewInvoiceNumber = `${invoicePrefix}-${String(invoiceCounter).padStart(3, '0')}`
+  const previewInvoiceNumber = `${invoicePrefix}-${String(invoiceCounter).padStart(4, '0')}`
 
   const initialDocType = (typeof params.type === 'string' && ['tax_invoice', 'proforma', 'credit_note'].includes(params.type))
     ? (params.type as 'tax_invoice' | 'proforma' | 'credit_note')

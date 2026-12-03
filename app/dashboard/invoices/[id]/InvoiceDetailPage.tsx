@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import FollowUp from '@/components/FollowUp'
 import type { FollowUpInvoice } from '@/app/lib/follow-up'
+import CollectionPlan from '../../today/CollectionPlan'
 import Sidebar from '@/components/Sidebar'
 
 // ── Types ──────────────────────────────────────────────────────
@@ -49,6 +50,8 @@ interface Reminder {
 }
 
 interface Invoice {
+  promised_on?: string | null
+  collection_blocker?: string | null
   id: string
   invoice_number: string
   status: string
@@ -69,6 +72,7 @@ interface Invoice {
 }
 
 interface Props {
+  reminderId?: string
   startPayment: boolean
   startFollowUp: boolean
   invoice: Invoice
@@ -167,7 +171,7 @@ function getSupabase() {
 
 // ── Component ──────────────────────────────────────────────────
 export default function InvoiceDetailPage({
-  startPayment, startFollowUp, invoice, invoiceItems, client, payments, reminders,
+  reminderId, startPayment, startFollowUp, invoice, invoiceItems, client, payments, reminders,
   senderName, senderGst, senderAddress,
   upiId, bankName, bankAccount, bankIfsc, msmeUdyamNumber,
   userName, userEmail, userId,
@@ -175,7 +179,7 @@ export default function InvoiceDetailPage({
   const [followUp, setFollowUp] = useState<FollowUpInvoice | null>(() => {
     if (!startFollowUp) return null
     if (invoice.amount_due <= 0 || ['draft', 'paid', 'cancelled'].includes(invoice.status)) return null
-    return {name: client?.name || 'Finance team', number: invoice.invoice_number,
+    return {invoiceId: invoice.id, reminderId, name: client?.name || 'Finance team', number: invoice.invoice_number,
       balance: Number(invoice.amount_due), dueDate: fmtDate(invoice.due_date),
       phone: client?.whatsapp || client?.phone, token: invoice.payment_token}
   })
@@ -303,6 +307,7 @@ export default function InvoiceDetailPage({
       return
     }
     setFollowUp({
+      invoiceId: invoice.id,
       name: client?.name || 'Finance team',
       number: invoice.invoice_number,
       balance: Number(amountDue),
@@ -879,6 +884,7 @@ export default function InvoiceDetailPage({
 
             {/* ── RIGHT: Status & Activity ── */}
             <div className="id-right">
+              {amountDue > 0 && !['draft','cancelled','paid'].includes(invStatus) && <CollectionPlan id={invoice.id} promise={invoice.promised_on} blocker={invoice.collection_blocker}/>}
 
               {/* Amount due pill */}
               <div className={`id-due-pill${isOverdue ? ' overdue-pill' : ''}`}>

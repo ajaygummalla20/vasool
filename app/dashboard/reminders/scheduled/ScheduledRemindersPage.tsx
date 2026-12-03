@@ -17,7 +17,7 @@ interface InvoiceInfo {
 }
 interface Reminder {
   id: string; invoice_id: string; channel: string; status: string
-  scheduled_at: string | null; sent_at: string | null
+  last_opened_at?: string | null; scheduled_at: string | null; sent_at: string | null
   days_overdue: number | null; used_contract_context: boolean | null
   invoices: InvoiceInfo | null
 }
@@ -248,7 +248,7 @@ export default function ScheduledRemindersClient({
                                   {inv.invoice_number}
                                 </span>
                               )}
-                              <span>WhatsApp</span>
+                              <span>{r.channel} · {r.last_opened_at ? 'Opened '+fmtDate(r.last_opened_at) : 'Scheduled'}</span>
                               {r.used_contract_context && <span style={{ color: '#1B5E3B', fontWeight: 500 }}>Contract clause</span>}
                             </div>
                           </div>
@@ -263,8 +263,8 @@ export default function ScheduledRemindersClient({
                           </div>
 
                           <div className="sr-card-actions">
-                            {r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
-                              <a className="sr-btn-wa" href={`/dashboard/invoices/${r.invoice_id}?followup=1`}>Prepare follow-up</a>
+                            {r.channel === 'whatsapp' && r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
+                              <a className="sr-btn-wa" href={`/dashboard/invoices/${r.invoice_id}?followup=1&reminder=${r.id}`}>Prepare follow-up</a>
                             )}
                             <button className="sr-btn-skip" onClick={() => handleSkip(r.id)}>Skip</button>
                           </div>

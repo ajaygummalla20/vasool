@@ -1,4 +1,6 @@
 export type FollowUpInvoice = {
+  invoiceId?: string
+  reminderId?: string
   name: string
   number: string
   balance: number

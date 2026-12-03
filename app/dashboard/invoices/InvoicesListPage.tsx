@@ -120,6 +120,7 @@ export default function InvoicesListPage({
       return
     }
     setFollowUp({
+      invoiceId: inv.id,
       name: client?.name || 'Finance team',
       number: inv.invoice_number,
       balance: Number(inv.amount_due),
