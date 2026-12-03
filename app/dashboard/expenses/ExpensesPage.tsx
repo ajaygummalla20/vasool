@@ -368,10 +368,10 @@ export default function ExpensesPage({
 
       <div className="ex-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="ex-main">
-          <div className="ex-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="ex-main ws-main ws-analysis">
+          <div className="ex-top ws-header">
             <div>
-              <div className="ex-title">Expense Tracking</div>
+              <div role="heading" aria-level={1} className="ex-title ws-title">Expenses</div>
               <div className="ex-sub">Track business expenses for profit/loss and GST Input Tax Credit (ITC)</div>
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
@@ -384,7 +384,7 @@ export default function ExpensesPage({
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                   <circle cx="12" cy="13" r="4" />
                 </svg>
-                Take Photo
+                Take photo
               </button>
               <button
                 className="kokonut-btn-secondary"
@@ -396,7 +396,7 @@ export default function ExpensesPage({
                   <line x1="12" y1="12" x2="12" y2="21" />
                   <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
                 </svg>
-                Scan Bill / Receipt
+                Upload receipt
               </button>
               <button className="kokonut-btn-primary" onClick={() => setShowModal(true)}>
                 + Add Expense
@@ -404,62 +404,25 @@ export default function ExpensesPage({
             </div>
           </div>
 
-          <div className="ex-content">
-            {/* AI Bill Scanner Quick Banner */}
-            <div className="ex-scan-banner">
-              <div>
-                <div className="ex-scan-title">
-                  <span>AI Instant Bill & Receipt Scanner</span>
-                  <span style={{ fontSize: 10, background: '#10B981', color: '#000', padding: '2px 8px', borderRadius: 100, fontWeight: 800 }}>AI OCR</span>
-                </div>
-                <div className="ex-scan-desc">
-                  Capture a photo on mobile or upload any tax invoice/fuel receipt. AI will automatically extract the vendor, date, GST amount, and category in seconds.
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-                <button
-                  className="kokonut-btn-primary"
-                  onClick={() => cameraInputRef.current?.click()}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                    <circle cx="12" cy="13" r="4" />
-                  </svg>
-                  Camera Snap
-                </button>
-                <button
-                  className="kokonut-btn-secondary"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="16 16 12 12 8 16" />
-                    <line x1="12" y1="12" x2="12" y2="21" />
-                    <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
-                  </svg>
-                  Upload Bill
-                </button>
-              </div>
-            </div>
-
+          <div className="ex-content ws-body">
             {/* Stats */}
             <div className="ex-stats">
-              <div className="ex-stat">
+              <div className="ex-stat ws-stat">
                 <div className="ex-stat-label">Total Expenses (All Time)</div>
                 <div className="ex-stat-val" style={{ color: '#F87171' }}>{fmtINR(totalExpenses)}</div>
                 <div className="ex-stat-sub">{expenses.length} entries recorded</div>
               </div>
-              <div className="ex-stat">
+              <div className="ex-stat ws-stat">
                 <div className="ex-stat-label">This Month</div>
                 <div className="ex-stat-val">{fmtINR(thisMonthTotal)}</div>
                 <div className="ex-stat-sub">{new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</div>
               </div>
-              <div className="ex-stat">
+              <div className="ex-stat ws-stat">
                 <div className="ex-stat-label">GST ITC Claimable</div>
                 <div className="ex-stat-val" style={{ color: '#34D399' }}>{fmtINR(totalGst)}</div>
                 <div className="ex-stat-sub">Input Tax Credit from vendors</div>
               </div>
-              <div className="ex-stat">
+              <div className="ex-stat ws-stat">
                 <div className="ex-stat-label">Top Category</div>
                 <div className="ex-stat-val" style={{ fontSize: 16 }}>{catBreakdown[0] ? catLabel(catBreakdown[0][0]) : '—'}</div>
                 <div className="ex-stat-sub">{catBreakdown[0] ? fmtINR(catBreakdown[0][1]) : 'No expenses yet'}</div>
@@ -477,7 +440,7 @@ export default function ExpensesPage({
             </div>
 
             {/* Table */}
-            <div className="ex-table-card">
+            <div className="ex-table-card ws-panel">
               {filtered.length === 0 ? (
                 <div className="ex-empty">
                   {expenses.length === 0 ? 'No expenses recorded yet. Snap a photo or click "+ Add Expense" to start tracking.' : 'No expenses in this category.'}

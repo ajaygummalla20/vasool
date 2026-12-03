@@ -321,12 +321,12 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
 
       <div className="s-root">
         <Sidebar userName={userName} userEmail={email} />
-        <div className="s-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="s-main ws-main">
 
           {/* Topbar */}
-          <div className="s-top">
+          <div className="s-top ws-header">
             <div>
-              <div className="s-top-title">Profile & Settings</div>
+              <div role="heading" aria-level={1} className="s-top-title ws-title">Profile & Settings</div>
               <div className="s-top-sub">Manage your business details and invoice preferences</div>
             </div>
             {saved ? (
@@ -376,7 +376,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
             </div>
 
             {/* Right content */}
-            <div className="s-content">
+            <div className="s-content ws-body">
 
               {/* Profile completion */}
               {(() => {
@@ -403,7 +403,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   <div className="s-sec-title">Personal details</div>
                   <div className="s-sec-sub">Your name and contact information — shown on invoice PDFs</div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(27,94,59,.10)', color:'#1B5E3B'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -427,7 +427,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                   </div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(24,95,165,.10)', color:'#185FA5'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
@@ -451,7 +451,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                   </div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(133,79,11,.10)', color:'#854F0B'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -493,7 +493,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   <div className="s-sec-title">Business details</div>
                   <div className="s-sec-sub">Business registration and tax information — required for GST invoices</div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(27,94,59,.10)', color:'#1B5E3B'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
@@ -517,7 +517,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                   </div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(124,58,237,.10)', color:'#7C3AED'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
@@ -552,7 +552,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   </div>
 
                   {/* MSME Udyam Registration (MSMED Act 2006) */}
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(59,130,246,.12)', color:'#3B82F6'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
@@ -581,7 +581,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   <div className="s-sec-title">UPI & Bank Account Details</div>
                   <div className="s-sec-sub">Configure your remittance accounts — printed on invoice PDFs and used to generate dynamic NPCI scan-to-pay QR codes</div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(16,185,129,.12)', color:'#10B981'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
@@ -623,7 +623,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                   </div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(24,95,165,.10)', color:'#185FA5'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
@@ -663,7 +663,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   <div className="s-sec-title">Invoice preferences</div>
                   <div className="s-sec-sub">Customise your invoice numbering format and series</div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(232,105,42,.10)', color:'#E8692A'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/></svg>
@@ -719,7 +719,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                   </div>
 
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(27,94,59,.10)', color:'#1B5E3B'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -761,7 +761,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
               {/* ── PRIVACY & DPDP DATA RIGHTS TAB ── */}
               {activeTab === 'privacy' && (
                 <>
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(16,185,129,.12)', color:'#10B981'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
@@ -787,7 +787,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   </div>
 
                   {/* Section 11: Right to Access & Portability */}
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(59,130,246,.10)', color:'#3B82F6'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -817,7 +817,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   </div>
 
                   {/* Grievance Redressal Officer */}
-                  <div className="s-card">
+                  <div className="s-card ws-panel">
                     <div className="s-card-hdr">
                       <div className="s-card-icon" style={{background:'rgba(245,158,11,.12)', color:'#D97706'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/></svg>
@@ -846,7 +846,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                   </div>
 
                   {/* Section 12: Danger Zone - Erasure */}
-                  <div className="s-card" style={{borderColor:'rgba(239,68,68,.3)'}}>
+                  <div className="s-card ws-panel" style={{borderColor:'rgba(239,68,68,.3)'}}>
                     <div className="s-card-hdr" style={{background:'rgba(239,68,68,.04)', borderBottom:'1px solid rgba(239,68,68,.12)'}}>
                       <div className="s-card-icon" style={{background:'rgba(239,68,68,.12)', color:'#DC2626'}}>
                         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>

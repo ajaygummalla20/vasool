@@ -254,16 +254,16 @@ export default function ContractDetailPageClient({
       <div className="cd-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="cd-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="cd-main ws-main">
           {/* Top Header Deck */}
-          <div className="cd-top">
+          <div className="cd-top ws-header">
             <div>
               <div className="cd-breadcrumb">
                 <span className="cd-breadcrumb-link" onClick={() => router.push('/dashboard/contracts')}>Contracts</span>
                 <span>/</span>
                 <span>{contract.title}</span>
               </div>
-              <div className="cd-top-title">
+              <div role="heading" aria-level={1} className="cd-top-title ws-title">
                 {contract.title}
                 <span style={{ fontSize: 10, fontWeight: 700, background: 'rgba(27,94,59,.08)', color: '#1B5E3B', padding: '3px 8px', borderRadius: 100 }}>
                   AI Verified
@@ -290,7 +290,7 @@ export default function ContractDetailPageClient({
           </div>
 
           {/* Main Content Layout */}
-          <div className="cd-content">
+          <div className="cd-content ws-body">
             {/* Left Metadata Deck */}
             <div className="cd-meta-card">
               <div>
@@ -366,7 +366,7 @@ export default function ContractDetailPageClient({
               </div>
 
               {/* Panel Container */}
-              <div className="cd-panel">
+              <div className="cd-panel ws-panel">
                 {summary && (
                   <div className="cd-summary-banner">
                     <div className="cd-summary-hdr">Executive Summary</div>

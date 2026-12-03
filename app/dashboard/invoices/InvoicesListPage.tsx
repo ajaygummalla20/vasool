@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { createBrowserClient } from '@supabase/ssr'
 import FollowUp from '@/components/FollowUp'
 import type { FollowUpInvoice } from '@/app/lib/follow-up'
 import Sidebar from '@/components/Sidebar'
@@ -24,7 +23,8 @@ interface Invoice {
 
 interface Props {
   userName: string; userEmail: string
-  userId: string; initialInvoices: Invoice[]
+  initialFilter: Filter
+  collected: number; initialInvoices: Invoice[]
 }
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -47,6 +47,7 @@ const STATUS_CFG: Record<string, { label: string; bg: string; color: string; dot
   draft: { label: 'Draft', bg: '#F1EFE8', color: '#444441', dot: '#888780' },
   sent: { label: 'Sent', bg: '#E6F1FB', color: '#0C447C', dot: '#185FA5' },
   overdue: { label: 'Overdue', bg: '#FCEBEB', color: '#791F1F', dot: '#C0392B' },
+  viewed: { label: 'Viewed', bg: '#E6F1FB', color: '#0C447C', dot: '#185FA5' },
   partially_paid: { label: 'Part paid', bg: '#FAEEDA', color: '#633806', dot: '#BA7517' },
   paid: { label: 'Paid', bg: '#E1F5EE', color: '#085041', dot: '#1B5E3B' },
 }
@@ -61,29 +62,19 @@ function clientColor(name: string) {
   return COLORS[Math.abs(h) % COLORS.length]
 }
 
-function getSupabase() {
-  return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
-  )
-}
-
 // ── Component ──────────────────────────────────────────────────
 export default function InvoicesListPage({
-  userName, userEmail, userId, initialInvoices,
+  userName, userEmail, collected, initialInvoices, initialFilter,
 }: Props) {
   const [followUp, setFollowUp] = useState<FollowUpInvoice | null>(null)
   const router = useRouter()
-  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices)
+  const invoices = initialInvoices
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<Filter>('All')
-  const [marking, setMarking] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>(initialFilter)
   const [menuOpen, setMenuOpen] = useState<string | null>(null)
 
   // ── Metrics ──────────────────────────────────────────────────
   const metrics = useMemo(() => {
-    const now = new Date()
-    const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
 
     const outstanding = invoices
       .filter(i => !['paid', 'cancelled', 'draft'].includes(i.status))
@@ -92,13 +83,9 @@ export default function InvoicesListPage({
     const overdue = invoices.filter(i => i.status === 'overdue')
     const overdueAmt = overdue.reduce((s, i) => s + Number(i.amount_due), 0)
 
-    const paidThisMonth = invoices
-      .filter(i => i.status === 'paid' && i.paid_at && new Date(i.paid_at) >= firstOfMonth)
-      .reduce((s, i) => s + Number(i.total_amount), 0)
-
     return {
       outstanding, overdueAmt, overdueCount: overdue.length,
-      paidThisMonth, total: invoices.length,
+      total: invoices.length,
     }
   }, [invoices])
 
@@ -122,43 +109,7 @@ export default function InvoicesListPage({
   }, [invoices, search, filter])
 
   // ── Mark as paid ──────────────────────────────────────────────
-  const markPaid = async (inv: Invoice) => {
-    setMarking(inv.id)
-    setMenuOpen(null)
-    try {
-      const sb = getSupabase()
-      const nowIso = new Date().toISOString()
-      await sb.from('invoices').update({
-        status: 'paid',
-        paid_at: nowIso,
-        amount_due: 0,
-      }).eq('id', inv.id)
-
-      await sb.from('payments').insert({
-        invoice_id: inv.id,
-        user_id: userId,
-        amount: inv.amount_due,
-        method: 'other',
-        payment_method: 'other',
-        paid_at: nowIso,
-        payment_date: nowIso.split('T')[0],
-      })
-
-      await sb.from('reminders')
-        .update({ status: 'skipped' })
-        .eq('invoice_id', inv.id)
-        .eq('status', 'scheduled')
-
-      setInvoices(p => p.map(i =>
-        i.id === inv.id ? { ...i, status: 'paid', amount_due: 0, paid_at: new Date().toISOString() } : i
-      ))
-    } catch (e) {
-      console.error(e)
-      alert('Error marking as paid. Please try again.')
-    } finally {
-      setMarking(null)
-    }
-  }
+  const markPaid = (inv: Invoice) => router.push(`/dashboard/invoices/${inv.id}?payment=1`)
 
   // ── Send reminder ─────────────────────────────────────────────
   const sendReminder = (inv: Invoice) => {
@@ -302,11 +253,11 @@ export default function InvoicesListPage({
         {followUp && <FollowUp invoice={followUp} onClose={() => setFollowUp(null)} />}
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="il-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="il-main ws-main">
           {/* Topbar */}
-          <div className="il-top">
+          <div className="il-top ws-header">
             <div>
-              <div className="il-top-title">Invoices</div>
+              <div role="heading" aria-level={1} className="il-top-title ws-title">Invoices</div>
               <div className="il-top-sub">
                 {invoices.length} invoice{invoices.length !== 1 ? 's' : ''} total
               </div>
@@ -330,16 +281,16 @@ export default function InvoicesListPage({
             </div>
           </div>
 
-          <div className="il-content">
+          <div className="il-content ws-body">
             {/* Metrics */}
             <div className="il-metrics">
               {[
                 { label: 'Total outstanding', val: fmtINR(metrics.outstanding), sub: `${invoices.filter(i => !['paid', 'draft', 'cancelled'].includes(i.status)).length} invoices`, subColor: '#BA7517' },
                 { label: 'Overdue', val: fmtINR(metrics.overdueAmt), sub: metrics.overdueCount > 0 ? `${metrics.overdueCount} invoice${metrics.overdueCount > 1 ? 's' : ''} overdue` : 'None overdue', subColor: metrics.overdueCount > 0 ? '#C0392B' : '#1B5E3B' },
-                { label: 'Collected this month', val: fmtINR(metrics.paidThisMonth), sub: 'Via all payment methods', subColor: '#1B5E3B' },
+                { label: 'Collected this month', val: fmtINR(collected), sub: 'Via all payment methods', subColor: '#1B5E3B' },
                 { label: 'Total invoices', val: String(metrics.total), sub: `${invoices.filter(i => i.status === 'paid').length} paid · ${invoices.filter(i => i.status === 'draft').length} draft`, subColor: 'rgba(26,20,13,.40)' },
               ].map(m => (
-                <div className="il-met" key={m.label}>
+                <div className="il-met ws-stat" key={m.label}>
                   <div className="il-met-l">{m.label}</div>
                   <div className="il-met-v">{m.val}</div>
                   <div className="il-met-s" style={{ color: m.subColor }}>{m.sub}</div>
@@ -360,6 +311,7 @@ export default function InvoicesListPage({
                 return (
                   <button
                     key={f}
+                    aria-pressed={filter === f}
                     className={`il-filter-btn ${filter === f ? 'on' : ''}`}
                     onClick={() => setFilter(f)}
                   >
@@ -371,7 +323,7 @@ export default function InvoicesListPage({
             </div>
 
             {/* Table */}
-            <div className="il-table-wrap">
+            <div className="il-table-wrap ws-panel">
               {/* Header */}
               <div className="il-table-hdr">
                 <div className="il-th">Client / Invoice</div>
@@ -415,6 +367,7 @@ export default function InvoicesListPage({
                   const name = client?.name || 'Unknown client'
                   const overdue = daysOverdue(inv.due_date)
                   const isOver = inv.status === 'overdue'
+                  const canCollect = !['draft','paid','cancelled'].includes(inv.status) && Number(inv.amount_due) > 0
                   const isPaid = inv.status === 'paid'
 
                   return (
@@ -469,22 +422,18 @@ export default function InvoicesListPage({
                       <div className="il-actions" onClick={e => e.stopPropagation()}>
 
                         {/* Mark paid — quick action */}
-                        {!isPaid && (
+                        {canCollect && (
                           <button
                             className="il-act-btn green"
                             title="Mark as paid"
-                            disabled={marking === inv.id}
                             onClick={() => markPaid(inv)}
                           >
-                            {marking === inv.id
-                              ? <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1B5E3B" strokeWidth="2.5" strokeLinecap="round" style={{ animation: 'spin 1s linear infinite' }}><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" /></svg>
-                              : <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1B5E3B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
-                            }
+<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1B5E3B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
                           </button>
                         )}
 
                         {/* WhatsApp reminder */}
-                        {!isPaid && (
+                        {canCollect && (
                           <button
                             className="il-act-btn"
                             title="Send WhatsApp reminder"
@@ -514,7 +463,7 @@ export default function InvoicesListPage({
                               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
                               View invoice
                             </button>
-                            {!isPaid && (
+                            {canCollect && (
                               <>
                                 <button className="il-menu-item" onClick={() => sendReminder(inv)}>
                                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" /></svg>

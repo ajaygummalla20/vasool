@@ -211,10 +211,10 @@ export default function CashflowPage({
 
       <div className="cf-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="cf-main">
-          <div className="cf-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="cf-main ws-main ws-analysis">
+          <div className="cf-top ws-header">
             <div>
-              <div className="cf-title">90-Day Cashflow Runway & Working Capital Forecast</div>
+              <div role="heading" aria-level={1} className="cf-title ws-title">Cash flow forecast</div>
               <div className="cf-sub">Forward-looking cash projections based on invoice due dates, retainers, and operational burn</div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -230,7 +230,7 @@ export default function CashflowPage({
             </div>
           </div>
 
-          <div className="cf-content">
+          <div className="cf-content ws-body">
             {/* Top Runway Health Status Banner */}
             <div className="cf-banner">
               <div>
@@ -321,25 +321,25 @@ export default function CashflowPage({
 
             {/* 4 Summary Cards */}
             <div className="cf-grid">
-              <div className="cf-card" style={{ border: '1px solid rgba(16,185,129,.3)' }}>
+              <div className="cf-card ws-stat" style={{ border: '1px solid rgba(16,185,129,.3)' }}>
                 <div className="cf-card-lbl" style={{ color: '#34D399' }}>Projected Inflows</div>
                 <div className="cf-card-val" style={{ color: '#34D399' }}>{fmtINR(totalProjectedInflows)}</div>
                 <div className="cf-card-sub">Invoices + Retainers ({selectedHorizon} Days)</div>
               </div>
 
-              <div className="cf-card" style={{ border: '1px solid rgba(239,68,68,.3)' }}>
+              <div className="cf-card ws-stat" style={{ border: '1px solid rgba(239,68,68,.3)' }}>
                 <div className="cf-card-lbl" style={{ color: '#F87171' }}>Projected Outflows</div>
                 <div className="cf-card-val" style={{ color: '#F87171' }}>{fmtINR(totalProjectedOutflows)}</div>
                 <div className="cf-card-sub">Operational Burn & Expenses</div>
               </div>
 
-              <div className="cf-card">
+              <div className="cf-card ws-stat">
                 <div className="cf-card-lbl">Monthly Retainer MRR</div>
                 <div className="cf-card-val">{fmtINR(monthlyRecurringInflow)}</div>
                 <div className="cf-card-sub">{recurring.length} Active recurring contract(s)</div>
               </div>
 
-              <div className="cf-card">
+              <div className="cf-card ws-stat">
                 <div className="cf-card-lbl">Closing Cash Balance</div>
                 <div className="cf-card-val" style={{ color: finalBalance >= 0 ? '#34D399' : '#F87171' }}>
                   {fmtINR(finalBalance)}

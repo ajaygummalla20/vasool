@@ -28,6 +28,8 @@ interface Invoice {
 
 interface Payment {
   id: string
+  withheld_amount: number | null
+  withheld_section: string | null
   invoice_id: string
   amount: number
   method: string
@@ -86,7 +88,7 @@ export default function TDSPage({
   userId,
 }: Props) {
   const router = useRouter()
-  const [selectedFY, setSelectedFY] = useState<string>('FY 2024-25')
+  const [selectedFY, setSelectedFY] = useState(() => getFY(new Date().toISOString()))
   const [sectionFilter, setSectionFilter] = useState<'all' | '194J' | '194C'>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTdsRates, setSelectedTdsRates] = useState<Record<string, number>>({})
@@ -102,22 +104,26 @@ export default function TDSPage({
     } catch {}
   }, [userId])
 
+  const financialYears = [...new Set([getFY(new Date().toISOString()), ...invoices.map(inv => getFY(inv.issue_date))])].sort().reverse()
+
   // Compute TDS records per invoice
   const tdsRecords = useMemo(() => {
-    return invoices.map(inv => {
+    const settlements = new Map(payments.filter(p => p.withheld_amount != null).map(p => [p.invoice_id, p]))
+    return invoices.filter(inv => !['draft','cancelled'].includes(inv.status)).map(inv => {
+      const settlement = settlements.get(inv.id)
       const grossAmount = Number(inv.total_amount)
       // Default rate based on amount or default 10% (194J) / 1% (194C)
       const defaultRate = grossAmount >= 30000 ? 10 : 2
       const rate = selectedTdsRates[inv.id] !== undefined ? selectedTdsRates[inv.id] : defaultRate
-      const tdsAmount = Math.round((grossAmount * rate) / 100)
+      const tdsAmount = settlement ? Number(settlement.withheld_amount) : Math.round((grossAmount * rate) / 100)
       const netCash = grossAmount - tdsAmount
       const fy = getFY(inv.issue_date)
-      const section = rate === 1 ? '194C' : '194J'
+      const section = settlement ? settlement.withheld_section || 'None' : rate === 1 ? '194C' : '194J'
       const status = form16Status[inv.id] || 'pending'
 
       return {
         ...inv,
-        grossAmount,
+        recorded: Boolean(settlement), grossAmount,
         rate,
         tdsAmount,
         netCash,
@@ -126,7 +132,7 @@ export default function TDSPage({
         form16Status: status,
       }
     })
-  }, [invoices, selectedTdsRates, form16Status])
+  }, [invoices, payments, selectedTdsRates, form16Status])
 
   // Filter records by FY and Search
   const filteredRecords = useMemo(() => {
@@ -189,7 +195,7 @@ export default function TDSPage({
 
   // CSV Export for CA
   const handleExportCSV = () => {
-    const headers = 'Financial Year,Invoice No,Date,Client Name,PAN,Gross Amount (INR),TDS Section,TDS Rate (%),TDS Deducted (INR),Net Cash Received (INR),Form 16A Status'
+    const headers = 'Financial Year,Invoice No,Date,Client Name,PAN,Gross Amount (INR),TDS Section,Estimated Rate (%),Amount Source,TDS Deducted (INR),Net Cash Received (INR),Form 16A Status'
     const rows = filteredRecords.map(r => [
       sanitizeCsv(r.fy),
       sanitizeCsv(r.invoice_number),
@@ -198,7 +204,8 @@ export default function TDSPage({
       sanitizeCsv(r.clients?.pan_number || '—'),
       r.grossAmount,
       sanitizeCsv(`Section ${r.section}`),
-      `${r.rate}%`,
+      r.recorded ? '' : `${r.rate}%`,
+      r.recorded ? 'Recorded' : 'Estimate',
       r.tdsAmount,
       r.netCash,
       sanitizeCsv(r.form16Status.toUpperCase()),
@@ -266,10 +273,10 @@ export default function TDSPage({
 
       <div className="tds-root">
         <Sidebar userName={userName} userEmail={userEmail} />
-        <div className="tds-main">
-          <div className="tds-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="tds-main ws-main ws-analysis">
+          <div className="tds-top ws-header">
             <div>
-              <div className="tds-title">TDS Asset Ledger & Form 16A Tracker</div>
+              <div role="heading" aria-level={1} className="tds-title ws-title">TDS and Form 16A</div>
               <div className="tds-sub">Track client tax withholdings, claim Form 16A certificates, and reconcile Form 26AS</div>
             </div>
             <button
@@ -282,28 +289,28 @@ export default function TDSPage({
             </button>
           </div>
 
-          <div className="tds-content">
+          <div className="tds-content ws-body">
             {/* Metric Overview Cards */}
             <div className="tds-grid">
-              <div className="tds-card" style={{ border: '1px solid rgba(16,185,129,.3)', background: 'linear-gradient(135deg,rgba(16,185,129,.08),rgba(18,30,22,.8))' }}>
+              <div className="tds-card ws-stat" style={{ border: '1px solid rgba(16,185,129,.3)', background: 'linear-gradient(135deg,rgba(16,185,129,.08),rgba(18,30,22,.8))' }}>
                 <div className="tds-card-lbl" style={{ color: '#34D399' }}>Estimated TDS Withheld</div>
                 <div className="tds-card-val" style={{ color: '#34D399' }}>{fmtINR(totalTdsAsset)}</div>
                 <div className="tds-card-sub">{fmtINR(verifiedTds)} verified via Form 16A / 26AS</div>
               </div>
 
-              <div className="tds-card" style={{ border: '1px solid rgba(59,130,246,.3)' }}>
+              <div className="tds-card ws-stat" style={{ border: '1px solid rgba(59,130,246,.3)' }}>
                 <div className="tds-card-lbl" style={{ color: '#60A5FA' }}>Verified Tax Credit</div>
                 <div className="tds-card-val" style={{ color: '#60A5FA' }}>{fmtINR(verifiedTds)}</div>
                 <div className="tds-card-sub">Reconciled with Form 16A certificates</div>
               </div>
 
-              <div className="tds-card" style={{ border: '1px solid rgba(245,158,11,.3)' }}>
+              <div className="tds-card ws-stat" style={{ border: '1px solid rgba(245,158,11,.3)' }}>
                 <div className="tds-card-lbl" style={{ color: '#FBBF24' }}>Unreconciled Withholding</div>
                 <div className="tds-card-val" style={{ color: '#FBBF24' }}>{fmtINR(pendingTds)}</div>
                 <div className="tds-card-sub">{pendingCertificates} Form 16A certificates pending</div>
               </div>
 
-              <div className="tds-card">
+              <div className="tds-card ws-stat">
                 <div className="tds-card-lbl">194J / 194C Splits</div>
                 <div className="tds-card-val" style={{ fontSize: 20 }}>{fmtINR(total194J)} / {fmtINR(total194C)}</div>
                 <div className="tds-card-sub">Prof (10%/2%) & Contractor (1%)</div>
@@ -313,7 +320,7 @@ export default function TDSPage({
             {/* Statutory Reconciliation Banner */}
             <div style={{ background: 'rgba(245,158,11,.08)', border: '1px solid rgba(245,158,11,.25)', borderRadius: 12, padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#FCD34D' }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-              <span><strong>Statutory Reconciliation Note:</strong> TDS amounts shown here are estimated deductions based on statutory slabs (Sec 194J/194C). To claim tax credits in your ITR, ensure client certificates match your official Form 26AS / AIS records on TRACES.</span>
+              <span><strong>Statutory Reconciliation Note:</strong> Recorded amounts come from payment entries. Other rows show estimates. Check them against the client’s certificate before marking them verified.</span>
             </div>
 
             {/* Filter and FY Bar */}
@@ -325,9 +332,7 @@ export default function TDSPage({
                   value={selectedFY}
                   onChange={e => setSelectedFY(e.target.value)}
                 >
-                  <option value="FY 2024-25">FY 2024-25</option>
-                  <option value="FY 2025-26">FY 2025-26</option>
-                  <option value="FY 2026-27">FY 2026-27</option>
+                  {financialYears.map(year => <option key={year}>{year}</option>)}
                   <option value="All">All Years</option>
                 </select>
 
@@ -354,7 +359,7 @@ export default function TDSPage({
             </div>
 
             {/* TDS Ledger Table */}
-            <div className="tds-table-wrap">
+            <div className="tds-table-wrap ws-panel">
               <table className="tds-table">
                 <thead>
                   <tr>
@@ -399,7 +404,7 @@ export default function TDSPage({
                         </td>
 
                         <td className="tds-td">
-                          <select
+                          {rec.recorded ? <span>{rec.section} · Recorded</span> : <select
                             style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', color: '#FFF', padding: '4px 8px', borderRadius: 6, fontSize: 11, fontFamily: 'inherit' }}
                             value={rec.rate}
                             onChange={e => handleRateChange(rec.id, Number(e.target.value))}
@@ -408,7 +413,7 @@ export default function TDSPage({
                             <option value={2}>194J - 2% (Call Center/BPO)</option>
                             <option value={1}>194C - 1% (Contractor)</option>
                             <option value={0}>0% (No TDS)</option>
-                          </select>
+                          </select>}
                         </td>
 
                         <td className="tds-td r" style={{ fontWeight: 800, color: '#FBBF24' }}>

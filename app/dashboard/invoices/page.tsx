@@ -1,8 +1,9 @@
+import { indiaDate, isOverdue } from '@/app/lib/invoice-status'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
 import InvoicesListPage from './InvoicesListPage'
 
-export default async function InvoicesPage() {
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const supabase = await createClient()
   const { data } = await supabase.auth.getUser()
   const user = data?.user
@@ -25,12 +26,18 @@ export default async function InvoicesPage() {
     .neq('status', 'cancelled')
     .order('created_at', { ascending: false })
 
+  const today = indiaDate()
+  const { data: receipts, error: receiptError } = await supabase.from('payments').select('amount')
+    .eq('user_id', user.id).gte('paid_at', today.slice(0,7) + '-01T00:00:00+05:30')
+  if (receiptError) throw receiptError
+  const filter = (await searchParams).filter
   return (
     <InvoicesListPage
       userName={profile?.full_name || user.email?.split('@')[0] || ''}
       userEmail={user.email || ''}
-      userId={user.id}
-      initialInvoices={(invoices as any) || []}
+      collected={(receipts || []).reduce((total, row) => total + Number(row.amount), 0)}
+      initialFilter={filter === 'overdue' ? 'Overdue' : 'All'}
+      initialInvoices={(invoices || []).map(invoice => ({ ...invoice, status: isOverdue(invoice, today) ? 'overdue' : invoice.status })) as any}
     />
   )
 }

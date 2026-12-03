@@ -372,12 +372,12 @@ export default function BillingPage({
 
       <Sidebar userName={userName} userEmail={userEmail} />
 
-      <main className="bp-main">
+      <main id="workspace-content" tabIndex={-1} className="bp-main ws-main ws-analysis">
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-40 bg-[#090A0B]/80 backdrop-blur-md border-b border-white/[0.08] px-6 lg:px-8 py-4 flex items-center justify-between">
+        <header className="ws-header sticky top-0 z-40 bg-[#090A0B]/80 backdrop-blur-md border-b border-white/[0.08] px-6 lg:px-8 py-4 flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white">Subscription & Licensing</h1>
-            <p className="text-xs text-zinc-400 mt-0.5">Manage business plan, statutory features, and platform quotas</p>
+            <h1 className="ws-title text-lg font-semibold tracking-tight text-white">Billing and plans</h1>
+            <p className="text-xs text-zinc-400 mt-0.5">Manage your subscription and invoice limits.</p>
           </div>
 
           <div className="flex items-center gap-1.5 bg-zinc-900/80 p-1 rounded-lg border border-white/[0.08]">

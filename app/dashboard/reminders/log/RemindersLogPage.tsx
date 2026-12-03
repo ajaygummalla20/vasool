@@ -186,31 +186,31 @@ export default function RemindersLogPageClient({
       <div className="rl-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="rl-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="rl-main ws-main">
           {/* Topbar */}
-          <div className="rl-top">
+          <div className="rl-top ws-header">
             <div>
-              <div className="rl-top-title">Reminders Sent Log</div>
+              <div role="heading" aria-level={1} className="rl-top-title ws-title">Sent reminders</div>
               <div className="rl-top-sub">Full audit trail of automated & manual WhatsApp payment follow-ups</div>
             </div>
           </div>
 
-          <div className="rl-content">
+          <div className="rl-content ws-body">
             {/* Stats */}
             <div className="rl-stats">
-              <div className="rl-stat">
+              <div className="rl-stat ws-stat">
                 <div className="rl-stat-label">Total Sent</div>
                 <div className="rl-stat-val" style={{ color: '#1B5E3B' }}>{totalSent}</div>
               </div>
-              <div className="rl-stat">
+              <div className="rl-stat ws-stat">
                 <div className="rl-stat-label">Scheduled</div>
                 <div className="rl-stat-val" style={{ color: '#185FA5' }}>{totalScheduled}</div>
               </div>
-              <div className="rl-stat">
+              <div className="rl-stat ws-stat">
                 <div className="rl-stat-label">Skipped</div>
                 <div className="rl-stat-val" style={{ color: 'rgba(26,20,13,.40)' }}>{totalSkipped}</div>
               </div>
-              <div className="rl-stat">
+              <div className="rl-stat ws-stat">
                 <div className="rl-stat-label">Recovered Value</div>
                 <div className="rl-stat-val">{fmtINR(totalAmountRecovered)}</div>
               </div>
@@ -244,7 +244,7 @@ export default function RemindersLogPageClient({
             </div>
 
             {/* Data Table */}
-            <div className="rl-card">
+            <div className="rl-card ws-panel">
               {filteredReminders.length === 0 ? (
                 <div className="rl-empty">
                   <div className="rl-empty-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 12, background: 'rgba(26,20,13,0.06)', color: 'rgba(26,20,13,0.45)', margin: '0 auto 8px' }}>

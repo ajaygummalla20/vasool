@@ -273,10 +273,10 @@ export default function ClientsPage() {
       <div className="cl-wrap">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="cl-main">
-          <div className="cl-top">
+        <div id="workspace-content" tabIndex={-1} role="main" className="cl-main ws-main">
+          <div className="cl-top ws-header">
             <div>
-              <div className="cl-top-title">Clients</div>
+              <div role="heading" aria-level={1} className="cl-top-title ws-title">Clients</div>
               <div className="cl-top-sub">
                 {loading ? 'Loading...' : `${clients.length} client${clients.length !== 1 ? 's' : ''}`}
               </div>
@@ -302,7 +302,7 @@ export default function ClientsPage() {
             </div>
           </div>
 
-          <div className="cl-content">
+          <div className="cl-content ws-body">
             {errorMsg && (
               <div style={{ background: '#FEE2E2', border: '1px solid #F87171', borderRadius: 8, padding: '12px 16px', color: '#991B1B', marginBottom: 16, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E11D48" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -336,7 +336,7 @@ export default function ClientsPage() {
                 filtered.map(c => (
                   <div
                     key={c.id}
-                    className="cl-card"
+                    className="cl-card ws-panel"
                     onClick={() => router.push(`/dashboard/clients/${c.id}`)}
                   >
                     <div className="cl-card-top">
@@ -351,11 +351,11 @@ export default function ClientsPage() {
                     </div>
 
                     <div className="cl-card-stats">
-                      <div className="cl-stat">
+                      <div className="cl-stat ws-stat">
                         <div className="cl-stat-l">Total invoiced</div>
                         <div className="cl-stat-n">{fmtINR(c.total_invoiced || 0)}</div>
                       </div>
-                      <div className="cl-stat">
+                      <div className="cl-stat ws-stat">
                         <div className="cl-stat-l">Avg payment</div>
                         <div className="cl-stat-n">
                           {c.avg_payment_days ? `${c.avg_payment_days}d` : '—'}

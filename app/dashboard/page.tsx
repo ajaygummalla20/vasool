@@ -1,3 +1,4 @@
+import { hasOutstandingBalance, indiaDate, isOverdue } from '../lib/invoice-status'
 import { redirect } from 'next/navigation'
 import { createClient } from '../lib/supabase-server'
 import DashboardClient from './DashboardClient'
@@ -18,14 +19,14 @@ export default async function DashboardPage() {
 
   // ── Metrics ──
   const now = new Date()
-  const todayStr = now.toISOString().split('T')[0]
-  const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+  const todayStr = indiaDate(now)
+  const firstOfMonth = todayStr.slice(0, 7) + '-01T00:00:00+05:30'
 
   const [
     { data: allInvoices },
     { data: recentInvoices },
     { data: paidThisMonth },
-    { data: reminderCount },
+    { count: reminderCount },
     { data: recentActivity },
   ] = await Promise.all([
 
@@ -59,7 +60,7 @@ export default async function DashboardPage() {
     // 4. Reminders sent this month
     supabase
       .from('reminders')
-      .select('id', { count: 'exact' })
+      .select('id', { count: 'exact', head: true })
       .eq('user_id', user.id)
       .eq('status', 'sent')
       .gte('sent_at', firstOfMonth),
@@ -79,25 +80,22 @@ export default async function DashboardPage() {
 
   // ── Accurate System-Wide Financial Metrics ──
   const totalReceivable = (allInvoices || [])
-    .filter(i => !['paid', 'cancelled'].includes(i.status) && Number(i.amount_due || 0) > 0)
+    .filter(hasOutstandingBalance)
     .reduce((sum, i) => sum + Number(i.amount_due || 0), 0)
 
   // Derive overdue both from explicit status AND past due_date with unpaid balance
   const overdueAmount = (allInvoices || [])
-    .filter(i => {
-      const isPastDue = i.due_date && i.due_date < todayStr && !['paid', 'cancelled'].includes(i.status)
-      return (i.status === 'overdue' || isPastDue) && Number(i.amount_due || 0) > 0
-    })
+    .filter(i => isOverdue(i, todayStr))
     .reduce((sum, i) => sum + Number(i.amount_due || 0), 0)
 
   const collectedThisMonth = (paidThisMonth || [])
     .reduce((sum, p) => sum + Number(p.amount || 0), 0)
 
-  const remindersSent = reminderCount?.length ?? 0
+  const remindersSent = reminderCount ?? 0
 
   // Enrich recent invoices with dynamic overdue state
   const enrichedRecentInvoices = (recentInvoices || []).map((inv: any) => {
-    const isPastDue = inv.due_date && inv.due_date < todayStr && !['paid', 'cancelled'].includes(inv.status) && Number(inv.amount_due || 0) > 0
+    const isPastDue = isOverdue(inv, todayStr)
     return {
       ...inv,
       status: isPastDue ? 'overdue' : inv.status,
@@ -107,21 +105,14 @@ export default async function DashboardPage() {
   const userName  = profile?.full_name || user.email?.split('@')[0] || 'there'
   const userEmail = user.email || ''
 
-  // ── Greeting ──
-  const hour = now.getHours()
-  const greeting =
-    hour < 12 ? 'Good morning' :
-    hour < 17 ? 'Good afternoon' : 'Good evening'
-
   const dateStr = now.toLocaleDateString('en-IN', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   })
 
   return (
     <DashboardClient
       userName={userName}
       userEmail={userEmail}
-      greeting={greeting}
       dateStr={dateStr}
       metrics={{
         totalReceivable,

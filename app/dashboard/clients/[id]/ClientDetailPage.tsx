@@ -305,10 +305,10 @@ export default function ClientDetailPage({
       <div className="cd-root">
         <Sidebar userName={userName} userEmail={userEmail} />
 
-        <div className="cd-main">
+        <div id="workspace-content" tabIndex={-1} role="main" className="cd-main ws-main">
 
           {/* Topbar */}
-          <div className="cd-top">
+          <div className="cd-top ws-header">
             <div className="cd-top-left">
               <button className="cd-back" onClick={() => router.push('/dashboard/clients')}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.65)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -317,7 +317,7 @@ export default function ClientDetailPage({
               </button>
               <div className="cd-top-av" style={{ background: clientColor(client.name) }}>{initials}</div>
               <div>
-                <div className="cd-top-name">{client.name}</div>
+                <div role="heading" aria-level={1} className="cd-top-name ws-title">{client.name}</div>
                 {client.company_name && <div className="cd-top-company">{client.company_name}</div>}
               </div>
             </div>
@@ -346,7 +346,7 @@ export default function ClientDetailPage({
             </div>
           </div>
 
-          <div className="cd-content">
+          <div className="cd-content ws-body">
 
             {/* Metrics */}
             <div className="cd-metrics">
@@ -368,7 +368,7 @@ export default function ClientDetailPage({
             <div className="cd-body">
 
               {/* LEFT: Invoice History */}
-              <div className="cd-card">
+              <div className="cd-card ws-panel">
                 <div className="cd-card-hdr">
                   <span className="cd-card-title">Invoice History</span>
                   <button className="cd-card-action" onClick={() => router.push(`/dashboard/invoices/new?client=${client.id}`)}>
@@ -432,7 +432,7 @@ export default function ClientDetailPage({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
                 {/* Client Info / Edit */}
-                <div className="cd-card">
+                <div className="cd-card ws-panel">
                   <div className="cd-card-hdr">
                     <span className="cd-card-title">{editing ? 'Edit Client' : 'Client Info'}</span>
                     {!editing && (
@@ -540,7 +540,7 @@ export default function ClientDetailPage({
                 </div>
 
                 {/* Recent Activity */}
-                <div className="cd-card">
+                <div className="cd-card ws-panel">
                   <div className="cd-card-hdr">
                     <span className="cd-card-title">Recent Activity</span>
                   </div>
