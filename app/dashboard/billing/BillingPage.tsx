@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
+
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 
@@ -209,26 +211,6 @@ export default function BillingPage({
   const [utrError, setUtrError] = useState('')
   const [copiedUpi, setCopiedUpi] = useState(false)
 
-  // Load Checkout scripts dynamically for future paid activation
-  useEffect(() => {
-    const youpiScript = document.createElement('script')
-    youpiScript.src = `${youpiCheckoutUrl}/checkout.js`
-    youpiScript.async = true
-    youpiScript.setAttribute('data-youpi-key', youpiMerchantId)
-    youpiScript.setAttribute('data-currency', 'INR')
-    document.body.appendChild(youpiScript)
-
-    const rzpScript = document.createElement('script')
-    rzpScript.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    rzpScript.async = true
-    document.body.appendChild(rzpScript)
-
-    return () => {
-      if (document.body.contains(youpiScript)) document.body.removeChild(youpiScript)
-      if (document.body.contains(rzpScript)) document.body.removeChild(rzpScript)
-    }
-  }, [youpiCheckoutUrl, youpiMerchantId])
-
   const handleUpgrade = async (planId: 'pro' | 'agency') => {
     setLoadingPlan(planId)
     try {
@@ -256,7 +238,19 @@ export default function BillingPage({
         return
       }
 
-      if (typeof window !== 'undefined' && window.Youpi) {
+      if (!window.Youpi) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement('script')
+          script.src = youpiCheckoutUrl + '/checkout.js'
+          script.dataset.youpiKey = youpiMerchantId
+          script.dataset.currency = 'INR'
+          script.onload = () => resolve()
+          script.onerror = () => { script.remove(); reject(new Error('Unable to load checkout.')) }
+          document.body.appendChild(script)
+        })
+      }
+      if (!window.Youpi) throw new Error('Checkout is unavailable.')
+      if (window.Youpi) {
         window.Youpi.open({
           order_id: data.orderId,
           amount: data.amount,
@@ -507,7 +501,7 @@ export default function BillingPage({
                       </li>
                       <li className="flex items-start gap-2">
                         <CheckIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>MSMED Act 45-Day Statutory Tracker</span>
+                        <span>Invoice due dates and follow-up drafts</span>
                       </li>
                       <li className="flex items-start gap-2">
                         <CheckIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
@@ -675,7 +669,7 @@ export default function BillingPage({
                         <td className="py-3 px-4"><CheckIcon className="w-4 h-4 text-blue-400" /></td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-5 font-medium text-white">MSMED Act 45-Day 3x Interest Engine</td>
+                        <td className="py-3 px-5 font-medium text-white">Invoice follow-up workspace</td>
                         <td className="py-3 px-4"><CheckIcon className="w-4 h-4 text-emerald-400" /></td>
                         <td className="py-3 px-4"><CheckIcon className="w-4 h-4 text-emerald-400" /></td>
                         <td className="py-3 px-4"><CheckIcon className="w-4 h-4 text-blue-400" /></td>
@@ -723,7 +717,7 @@ export default function BillingPage({
                 <div className="pt-4">
                   <h4 className="text-xs font-semibold text-emerald-400">Why is Settlr offered at zero cost?</h4>
                   <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                    Our initial priority is helping Indian freelancers and MSMEs resolve delayed payment challenges and automate GST statutory filings. We are building in public alongside our early users.
+                    Our initial priority is helping Indian freelancers and MSMEs resolve delayed payment challenges and prepare GST reporting data. We are building in public alongside our early users.
                   </p>
                 </div>
 
@@ -781,15 +775,11 @@ export default function BillingPage({
             {/* QR Scan Area */}
             <div className="text-center space-y-3">
               <div className="bg-white p-3 rounded-xl inline-block shadow-md">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=2&data=${encodeURIComponent(
-                    `upi://pay?pa=${upiModal.merchantUpi}&pn=${encodeURIComponent(
+                <QRCodeSVG value={`upi://pay?pa=${upiModal.merchantUpi}&pn=${encodeURIComponent(
                       upiModal.merchantName
                     )}&am=${upiModal.amount}&cu=INR&tn=${encodeURIComponent(
                       `Settlr-${upiModal.planId.toUpperCase()}-${upiModal.orderId.slice(-6)}`
-                    )}`
-                  )}`}
-                  alt="Settlr UPI QR Code"
+                    )}`} marginSize={4} role="img" title="Settlr UPI QR Code"
                   width={180}
                   height={180}
                   className="block rounded"

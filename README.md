@@ -52,6 +52,8 @@ cp .env.example .env.local
 ### 4. Setup Supabase Database
 1. Create a free project at [Supabase](https://supabase.com).
 2. Go to **SQL Editor** -> **New Query**.
+For an existing deployment, apply the [privacy notice migration](supabase/migrations/20261203000000_profile_privacy_notice.sql) before releasing the updated onboarding flow. Existing records keep an empty acceptance date until the user accepts the new notice.
+
 3. Paste and run the contents of [`supabase/schema.sql`](supabase/schema.sql).
 
 ### 5. Start Development Server

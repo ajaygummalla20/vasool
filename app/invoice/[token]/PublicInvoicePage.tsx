@@ -1,5 +1,7 @@
 'use client'
 
+import { QRCodeSVG } from 'qrcode.react'
+
 import { useState, useEffect } from 'react'
 
 interface InvoiceItem { id: string; description: string; quantity: number; unit: string; unit_price: number }
@@ -303,9 +305,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
                 {sender.upiId && (
                   <div style={{ textAlign: 'center', flexShrink: 0 }}>
                     <div style={{ background: 'white', padding: 6, borderRadius: 8, border: '1px solid rgba(0,0,0,.08)', display: 'inline-block', boxShadow: '0 2px 6px rgba(0,0,0,.05)' }}>
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due ?? invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`)}`}
-                        alt="Scan & Pay"
+                      <QRCodeSVG value={`upi://pay?pa=${sender.upiId}&pn=${encodeURIComponent(sender.name)}&am=${invoice.amount_due ?? invoice.total_amount}&cu=INR&tn=Inv-${invoice.invoice_number}`} marginSize={4} role="img" title="Scan & Pay"
                         style={{ width: 110, height: 110, display: 'block' }}
                       />
                     </div>

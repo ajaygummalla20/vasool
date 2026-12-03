@@ -65,12 +65,12 @@ export default function TermsPage() {
 
         <h2 className="section-title">2. Scope of Services</h2>
         <p>
-          Settlr provides software tools for GST-compliant invoicing, late fee interest calculation under the <em>Micro, Small and Medium Enterprises Development (MSMED) Act, 2006</em>, NPCI dynamic UPI QR generation, AI contract risk analysis, and receipt OCR expense tracking.
+          Settlr provides software tools for GST-compliant invoicing, editable invoice follow-ups, NPCI dynamic UPI QR generation, AI contract risk analysis, and receipt OCR expense tracking.
         </p>
 
         <h2 className="section-title">3. Statutory Calculations & Legal Disclaimers</h2>
         <p>
-          Interest calculations computed under Section 16 of the MSMED Act 2006 (three times the bank rate notified by the Reserve Bank of India, compounded with monthly rests) and Advance Tax projections under Section 44ADA are provided as software tools based on statutory rules. While calculated to high mathematical fidelity, they do not constitute formal legal or chartered accountancy counsel.
+          Tax projections, contract analysis and cash-flow forecasts are estimates. Review the underlying records and seek qualified advice before relying on them for a filing or legal action.
         </p>
 
         <h2 className="section-title">4. User Responsibilities & Data Accuracy</h2>

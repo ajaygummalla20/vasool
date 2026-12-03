@@ -1,5 +1,6 @@
 'use client'
 
+import { PRIVACY_NOTICE_VERSION } from '@/app/lib/privacy-notice'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
@@ -27,7 +28,7 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
   const router = useRouter()
   const [step, setStep] = useState(1)
   const [saving, setSaving] = useState(false)
-  const [dpdpConsent, setDpdpConsent] = useState(true)
+  const [dpdpConsent, setDpdpConsent] = useState(false)
 
   const [form, setForm] = useState({
     business_name: initialProfile?.business_name || '',
@@ -53,16 +54,20 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
   }
 
   const handleFinish = async () => {
+    if (!dpdpConsent || saving) return
     setSaving(true)
     try {
       const sb = getSupabase()
       const { error } = await sb.from('profiles').upsert({
         id: userId,
         ...form,
+        privacy_notice_version: PRIVACY_NOTICE_VERSION,
+        privacy_accepted_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       if (error) throw error
-      router.push('/dashboard')
+      const next = new URLSearchParams(window.location.search).get('next')
+      router.push(next && /^\/dashboard(?:\/|$)/.test(next) && !next.includes('\\') ? next : '/dashboard')
     } catch (e) {
       console.error(e)
       alert('Error saving profile. Please try again.')
@@ -98,7 +103,7 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
         .ob-label{display:block;font-size:11px;font-weight:700;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
         .ob-input{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 16px;font-size:14px;color:#FFF;font-family:'Outfit',sans-serif;outline:none;transition:border .2s}
         .ob-input:focus{border-color:#10B981;box-shadow:0 0 0 3px rgba(16,185,129,.2)}
-        .ob-input::placeholder{color:rgba(255,255,255,.25)}
+        .ob-input::placeholder{color:#a4b2ab}
 
         .ob-row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 
@@ -150,8 +155,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
               </div>
 
               <div className="ob-field">
-                <label className="ob-label">Business / Agency Name</label>
-                <input
+                <label className="ob-label" htmlFor="ob-business_name">Business / Agency Name</label>
+                <input id="ob-business_name"
                   className="ob-input"
                   placeholder="e.g. Apex Software & Consulting"
                   value={form.business_name}
@@ -160,8 +165,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
               </div>
 
               <div className="ob-field">
-                <label className="ob-label">Your Full Name</label>
-                <input
+                <label className="ob-label" htmlFor="ob-full_name">Your Full Name</label>
+                <input id="ob-full_name"
                   className="ob-input"
                   placeholder="e.g. Ajay Kumar"
                   value={form.full_name}
@@ -171,8 +176,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
 
               <div className="ob-row2">
                 <div className="ob-field">
-                  <label className="ob-label">Mobile Phone</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-phone">Mobile Phone</label>
+                  <input id="ob-phone"
                     className="ob-input"
                     placeholder="9876543210"
                     value={form.phone}
@@ -180,8 +185,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
                   />
                 </div>
                 <div className="ob-field">
-                  <label className="ob-label">WhatsApp Number</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-whatsapp">WhatsApp Number</label>
+                  <input id="ob-whatsapp"
                     className="ob-input"
                     placeholder="9876543210"
                     value={form.whatsapp}
@@ -202,8 +207,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
               </div>
 
               <div className="ob-field">
-                <label className="ob-label">GSTIN (15 Digits - Optional)</label>
-                <input
+                <label className="ob-label" htmlFor="ob-gst_number">GSTIN (15 Digits - Optional)</label>
+                <input id="ob-gst_number"
                   className="ob-input"
                   placeholder="36AAAAA0000A1Z5"
                   value={form.gst_number}
@@ -213,8 +218,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
 
               <div className="ob-row2">
                 <div className="ob-field">
-                  <label className="ob-label">PAN Number</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-pan_number">PAN Number</label>
+                  <input id="ob-pan_number"
                     className="ob-input"
                     placeholder="ABCDE1234F"
                     value={form.pan_number}
@@ -222,8 +227,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
                   />
                 </div>
                 <div className="ob-field">
-                  <label className="ob-label">Operating State</label>
-                  <select
+                  <label className="ob-label" htmlFor="ob-state">Operating State</label>
+                  <select id="ob-state"
                     className="ob-input"
                     value={form.state}
                     onChange={(e) => setForm({ ...form, state: e.target.value })}
@@ -248,8 +253,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
               </div>
 
               <div className="ob-field">
-                <label className="ob-label">Street / Office Address</label>
-                <input
+                <label className="ob-label" htmlFor="ob-address">Street / Office Address</label>
+                <input id="ob-address"
                   className="ob-input"
                   placeholder="Suite 402, Cyber Towers, Hitec City"
                   value={form.address}
@@ -259,8 +264,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
 
               <div className="ob-row2">
                 <div className="ob-field">
-                  <label className="ob-label">City</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-city">City</label>
+                  <input id="ob-city"
                     className="ob-input"
                     placeholder="Hyderabad"
                     value={form.city}
@@ -268,8 +273,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
                   />
                 </div>
                 <div className="ob-field">
-                  <label className="ob-label">Pincode</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-pincode">Pincode</label>
+                  <input id="ob-pincode"
                     className="ob-input"
                     placeholder="500081"
                     value={form.pincode}
@@ -290,8 +295,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
 
               <div className="ob-row2">
                 <div className="ob-field">
-                  <label className="ob-label">Invoice Prefix</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-invoice_prefix">Invoice Prefix</label>
+                  <input id="ob-invoice_prefix"
                     className="ob-input"
                     placeholder="INV"
                     value={form.invoice_prefix}
@@ -301,8 +306,8 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
                   />
                 </div>
                 <div className="ob-field">
-                  <label className="ob-label">Starting Counter Number</label>
-                  <input
+                  <label className="ob-label" htmlFor="ob-invoice_counter">Starting Counter Number</label>
+                  <input id="ob-invoice_counter"
                     className="ob-input"
                     type="number"
                     min="1"
@@ -345,7 +350,7 @@ export default function OnboardingPage({ initialProfile, userId, userEmail }: Pr
                   style={{ accentColor: '#10B981', marginTop: 3, cursor: 'pointer' }}
                 />
                 <span>
-                  I consent to the processing of my business and financial records for automated GST invoicing, MSMED late fee calculations, and UPI settlement under the{' '}
+                  I consent to the processing of my business and financial records for invoicing, payment follow-ups and the workspace features I choose, as described in the{' '}
                   <a href="/privacy" target="_blank" style={{ color: '#34D399', textDecoration: 'underline' }}>
                     DPDP Privacy Notice
                   </a>{' '}

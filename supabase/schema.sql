@@ -550,3 +550,7 @@ CREATE POLICY "Users can view own subscription" ON public.subscriptions FOR SELE
 CREATE POLICY "Users can view own billing orders" ON public.billing_orders FOR SELECT USING (auth.uid() = user_id);
 CREATE POLICY "Users can create own billing orders" ON public.billing_orders FOR INSERT WITH CHECK (auth.uid() = user_id);
 
+
+alter table public.profiles
+  add column if not exists privacy_notice_version text,
+  add column if not exists privacy_accepted_at timestamptz;
