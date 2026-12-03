@@ -1,0 +1,6 @@
+.notice {min-height:100vh;background:#fafbf7;color:#172f25;padding:3rem max(6vw,calc((100vw - 720px)/2));font:1rem/1.65 'DM Sans',sans-serif}
+.notice h1 {font-size:2.5rem;font-weight:700;line-height:1.1;margin:1.4rem 0 .6rem}
+.notice h2 {font-size:1.4rem;font-weight:650;margin:1.8rem 0 .4rem}
+.notice p,.notice li {margin-bottom:.7rem}
+.notice ul {list-style:disc;padding-left:1.4rem}
+.notice a {text-decoration:underline;color:#19563a}

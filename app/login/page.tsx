@@ -10,9 +10,9 @@ function getSupabase() {
 }
 
 const INVOICES = [
-  { name: 'Infosys Project · INV-041', amount: '₹1,20,000', pct: 100, color: '#10B981', status: 'Paid · 3 days ago via UPI',       dot: '#10B981' },
-  { name: 'Cyient Ltd · INV-042',      amount: '₹85,000',   pct: 60,  color: '#F59E0B', status: 'Reminder sent · 12 days overdue', dot: '#F59E0B' },
-  { name: 'TCS Vendor · INV-043',      amount: '₹2,40,000', pct: 25,  color: '#6B7280', status: 'Invoice sent · Due in 18 days',    dot: '#6B7280' },
+  { name: 'Brand identity · INV-041', amount: '₹1,20,000', pct: 100, color: '#10B981', status: 'Paid · 3 days ago via UPI',       dot: '#10B981' },
+  { name: 'Website build · INV-042',      amount: '₹85,000',   pct: 60,  color: '#F59E0B', status: 'Reminder sent · 12 days overdue', dot: '#F59E0B' },
+  { name: 'Design retainer · INV-043',      amount: '₹2,40,000', pct: 25,  color: '#6B7280', status: 'Invoice sent · Due in 18 days',    dot: '#6B7280' },
 ]
 
 export default function LoginPage() {
@@ -53,7 +53,10 @@ export default function LoginPage() {
     const origin = typeof window !== 'undefined' && window.location.origin
       ? window.location.origin
       : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000')
-    return `${origin}/auth/callback`
+    const callback = new URL('/auth/callback', origin)
+    const destination = new URLSearchParams(window.location.search).get('next')
+    if (destination) callback.searchParams.set('next', destination)
+    return callback.href
   }
 
   const signInGoogle = async () => {
@@ -363,16 +366,16 @@ export default function LoginPage() {
 
             {/* Headline */}
             <h1 className="h1">
-              Collect payments <span className="g">faster</span> & file GST <span style={{ color: '#F59E0B' }}>effortlessly</span>
+              Keep track of <span className="g">invoices</span> and client payments
             </h1>
 
             <p className="desc">
-              Automated WhatsApp reminders, 45-day MSMED Act interest claims, dynamic NPCI UPI QR billing, and 1-click GSTR-1 tax filing — purpose-built for Indian freelancers, contractors, and MSMEs.
+              Editable payment reminders, UPI invoice links, expense tracking and GST report exports — purpose-built for Indian freelancers, contractors, and MSMEs.
             </p>
 
             {/* Preview Section */}
             <div className="preview-wrap">
-              <div className="preview-label">Live MSME Payment Track</div>
+              <div className="preview-label">Example invoice workspace</div>
 
               <div className="summary">
                 <div className="summary-cell">
@@ -407,24 +410,6 @@ export default function LoginPage() {
                 ))}
               </div>
 
-              <div className="btm">
-                <div className="counter">
-                  <div className="counter-lbl">Overdue Recovered</div>
-                  <div className="counter-num">{fmt(count)}</div>
-                  <div className="counter-sub">Via Automated WhatsApp</div>
-                </div>
-
-                <div className="testi">
-                  <div className="testi-q">&ldquo;Settlr saved us ₹4.5L in overdue client payments using 45-day MSME statutory claims.&rdquo;</div>
-                  <div className="testi-row">
-                    <div className="testi-av">VS</div>
-                    <div>
-                      <div className="testi-name">Vijay Kumar</div>
-                      <div className="testi-role">Founder, HITECH Agency</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
 
           </div>
@@ -442,7 +427,7 @@ export default function LoginPage() {
             <div className="f-ey">Welcome to Settlr</div>
             <h2 className="f-h2">{te ? 'లాగిన్ అవ్వండి' : 'Sign in to dashboard'}</h2>
             <p className="f-desc">
-              {te ? 'మీ బిజినెస్ ఇన్వాయిస్‌లు, AI కాంట్రాక్ట్‌లు & GST ఫైలింగ్ మేనేజ్ చేయండి.' : 'Manage your business invoices, AI contract analysis, and GST tax filing.'}
+              {te ? 'మీ బిజినెస్ ఇన్వాయిస్‌లు, AI కాంట్రాక్ట్‌లు & GST ఫైలింగ్ మేనేజ్ చేయండి.' : 'Manage your invoices, contracts and GST reports.'}
             </p>
 
             <div className="pills">
@@ -490,7 +475,7 @@ export default function LoginPage() {
                   <input
                     className="inp"
                     type="email"
-                    placeholder="name@business.com"
+                    aria-label="Email address" placeholder="name@business.com"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && signInEmail()}

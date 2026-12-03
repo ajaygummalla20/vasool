@@ -1,10 +1,7 @@
+import { PRIVACY_NOTICE_VERSION } from '@/app/lib/privacy-notice'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
-// Trust corporate proxy SSL certificate chain when running locally
-if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
-}
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)
@@ -71,13 +68,15 @@ export async function GET(request: NextRequest) {
 
         const { data: profile } = await supabase
           .from('profiles')
-          .select('business_name')
+          .select('business_name, privacy_notice_version')
           .eq('id', user.id)
           .single()
 
-        if (!profile?.business_name) {
-          const onboardingRedirect = NextResponse.redirect(`${origin}/onboarding`)
-          response.cookies.getAll().forEach(c => onboardingRedirect.cookies.set(c.name, c.value))
+        if (!profile?.business_name || profile.privacy_notice_version !== PRIVACY_NOTICE_VERSION) {
+          const onboarding = new URL('/onboarding', origin)
+          onboarding.searchParams.set('next', next)
+          const onboardingRedirect = NextResponse.redirect(onboarding)
+          response.cookies.getAll().forEach(c => onboardingRedirect.cookies.set(c))
           return onboardingRedirect
         }
       }

@@ -1,5 +1,7 @@
 'use client'
 
+import { QRCodeSVG } from 'qrcode.react'
+
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
@@ -51,6 +53,7 @@ interface Props {
 
 export default function SettingsPage({ initialTab = 'profile' }: Props) {
   const [profile,    setProfile]    = useState<Profile>(EMPTY)
+  const [accountId, setAccountId] = useState('')
   const [email,      setEmail]      = useState('')
   const [userName,   setUserName]   = useState('')
   const [loading,    setLoading]    = useState(true)
@@ -100,7 +103,8 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
         body: JSON.stringify({ confirmation: 'DELETE' }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Deletion failed')
+      if (!res.ok || !data.success) throw new Error(data.error || data.message || 'Deletion failed')
+      try { localStorage.removeItem(`settlr_form16_${accountId}`) } catch {}
       alert('Your account and personal data have been erased.')
       window.location.href = '/login'
     } catch (err: any) {
@@ -116,6 +120,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
       const user = authData?.user
       if (!user) { window.location.href = '/login'; return }
 
+      setAccountId(user.id)
       setEmail(user.email || '')
 
       const { data: profileData } = await sb
@@ -554,7 +559,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                       </div>
                       <div>
                         <div className="s-card-title">MSME / Udyam Registration (MSMED Act 2006)</div>
-                        <div className="s-card-sub">Enables 45-day statutory payment enforcement & 3x RBI bank rate interest claims</div>
+                        <div className="s-card-sub">Display your Udyam registration number on invoices</div>
                       </div>
                     </div>
                     <div className="s-card-body">
@@ -562,7 +567,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                         <div className="s2">
                           <div className="lb">Udyam Registration Number (URN) <span className="opt">Optional but recommended</span></div>
                           <input className="in" value={profile.msme_udyam_number || ''} onChange={e => set('msme_udyam_number', e.target.value.toUpperCase())} placeholder="UDYAM-TS-01-0012345"/>
-                          <div style={{fontSize:10,color:'rgba(26,20,13,.4)',marginTop:4}}>Printed on invoice footers to legally invoke Section 15 of MSMED Act 2006 for 45-day payment caps</div>
+                          <div style={{fontSize:10,color:'rgba(26,20,13,.4)',marginTop:4}}>Printed on the invoice footer when provided.</div>
                         </div>
                       </div>
                     </div>
@@ -604,9 +609,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
 
                       {profile.upi_id && (
                         <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'rgba(27,94,59,.06)', border: '1px solid rgba(27,94,59,.15)', display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=70x70&margin=4&data=${encodeURIComponent(`upi://pay?pa=${profile.upi_id}&pn=${encodeURIComponent(profile.business_name || profile.full_name || 'Business')}&cu=INR`)}`}
-                            alt="Sample QR"
+                          <QRCodeSVG value={`upi://pay?pa=${profile.upi_id}&pn=${encodeURIComponent(profile.business_name || profile.full_name || 'Business')}&cu=INR`} marginSize={4} role="img" title="Sample QR"
                             style={{ width: 60, height: 60, borderRadius: 6, background: 'white', border: '1px solid rgba(0,0,0,.1)' }}
                           />
                           <div>
@@ -770,7 +773,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                     </div>
                     <div className="s-card-body">
                       <p style={{fontSize:13, color:'rgba(26,20,13,.7)', lineHeight:1.6, marginBottom:16}}>
-                        Settlr complies with the <strong>Digital Personal Data Protection Act, 2023</strong> of India. As a Data Principal, you possess statutory rights to access, export, correct, and erase your personal data.
+                        Use these controls to download account records, correct your profile or delete your workspace.
                       </p>
                       <div style={{display:'flex', gap:10, flexWrap:'wrap'}}>
                         <Link href="/privacy" target="_blank" style={{fontSize:12, color:'#1B5E3B', fontWeight:600, textDecoration:'none', padding:'6px 12px', background:'rgba(27,94,59,.08)', borderRadius:6, border:'1px solid rgba(27,94,59,.2)'}}>
@@ -857,7 +860,7 @@ export default function SettingsPage({ initialTab = 'profile' }: Props) {
                       <p style={{fontSize:12, color:'rgba(26,20,13,.65)', lineHeight:1.5, marginBottom:14}}>
                         Executing erasure permanently purges your profile, client contacts, invoices, line items, and expense records.
                         <strong style={{display:'block', color:'#B91C1C', marginTop:4}}>
-                          Statutory Tax Note: Invoices generated under the CGST Act 2017 must be retained for 72 months for tax audits.
+                          Save copies of the invoices and records you need before deleting your workspace.
                         </strong>
                       </p>
                       <button

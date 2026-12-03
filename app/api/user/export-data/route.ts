@@ -31,69 +31,42 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Parallel fetch of all user data entities with error safety
-    const [
-      { data: profile, error: profErr },
-      { data: clients, error: clientErr },
-      { data: invoices, error: invErr },
-      { data: expenses, error: expErr },
-      { data: payments, error: payErr },
-      { data: reminders, error: remErr },
-      { data: proposals, error: propErr },
-      { data: contracts, error: conErr },
-      { data: recurringTemplates, error: recErr },
-      { data: subscriptions, error: subErr },
-    ] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-      supabase.from('clients').select('*').eq('user_id', user.id),
-      supabase.from('invoices').select('*, invoice_items (*)').eq('user_id', user.id),
-      supabase.from('expenses').select('*').eq('user_id', user.id),
-      supabase.from('payments').select('*').eq('user_id', user.id),
-      supabase.from('reminders').select('*').eq('user_id', user.id),
-      supabase.from('proposals').select('*').eq('user_id', user.id),
-      supabase.from('contracts').select('*').eq('user_id', user.id),
-      supabase.from('recurring_templates').select('*').eq('user_id', user.id),
-      supabase.from('subscriptions').select('*').eq('user_id', user.id),
-    ])
-
-    const fetchErrors = [
-      profErr, clientErr, invErr, expErr, payErr,
-      remErr, propErr, conErr, recErr, subErr
-    ].filter(Boolean)
-
-    if (fetchErrors.length > 0) {
-      console.warn('[DPDP Export Queries Warning]:', fetchErrors.map(e => e?.message))
+    const { data: profile, error } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle()
+    if (error) throw error
+    const tables = ['clients', 'invoices', 'invoice_items', 'expenses', 'payments', 'reminders',
+      'proposals', 'contracts', 'recurring_templates', 'subscriptions', 'billing_orders']
+    const entries = await Promise.all(tables.map(async table => {
+      const rows: Record<string, any>[] = []
+      let lastId: string | undefined
+      while (true) {
+        // Invoice items belong to a user through their parent invoice.
+        const query = table === 'invoice_items'
+          ? supabase.from(table).select('*, invoices!inner(user_id)').eq('invoices.user_id', user.id)
+          : supabase.from(table).select('*').eq('user_id', user.id)
+        if (lastId) query.gt('id', lastId)
+        const { data, error } = await query.order('id').limit(500)
+        if (error) throw error
+        if (!data?.length) break
+        rows.push(...data)
+        lastId = data[data.length - 1].id
+      }
+      return [table, rows] as const
+    }))
+    const records = Object.fromEntries(entries)
+    const itemsByInvoice = new Map<string, Record<string, any>[]>()
+    for (const { invoices: parent, ...item } of records.invoice_items) {
+      const items = itemsByInvoice.get(item.invoice_id) ?? []
+      items.push(item)
+      itemsByInvoice.set(item.invoice_id, items)
     }
-
+    for (const invoice of records.invoices) invoice.invoice_items = itemsByInvoice.get(invoice.id) ?? []
+    const counts = Object.fromEntries(entries.map(([name, rows]) => [name, rows.length]))
+    delete records.invoice_items
     const exportPayload = {
-      export_metadata: {
-        platform: 'Settlr (usesettlr.in)',
-        compliance: 'Digital Personal Data Protection (DPDP) Act, 2023 — Section 11',
-        data_principal_id: user.id,
-        data_principal_email: user.email,
-        exported_at: new Date().toISOString(),
-        record_counts: {
-          clients: clients?.length || 0,
-          invoices: invoices?.length || 0,
-          expenses: expenses?.length || 0,
-          payments: payments?.length || 0,
-          reminders: reminders?.length || 0,
-          proposals: proposals?.length || 0,
-          contracts: contracts?.length || 0,
-          recurring_templates: recurringTemplates?.length || 0,
-          subscriptions: subscriptions?.length || 0,
-        },
-      },
-      profile: profile || {},
-      clients: clients || [],
-      invoices: invoices || [],
-      expenses: expenses || [],
-      payments: payments || [],
-      reminders: reminders || [],
-      proposals: proposals || [],
-      contracts: contracts || [],
-      recurring_templates: recurringTemplates || [],
-      subscriptions: subscriptions || [],
+      export_metadata: { platform: 'Settlr', data_principal_id: user.id,
+        data_principal_email: user.email, exported_at: new Date().toISOString(), record_counts: counts },
+      profile: profile ?? {},
+      ...records,
     }
 
     logSecurityEvent({

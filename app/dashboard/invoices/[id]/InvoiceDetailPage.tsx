@@ -1,5 +1,7 @@
 'use client'
 
+import { QRCodeSVG } from 'qrcode.react'
+
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
@@ -218,9 +220,6 @@ export default function InvoiceDetailPage({
   const effectiveUpi = currentUpi || ''
   const upiUri = effectiveUpi
     ? `upi://pay?pa=${effectiveUpi}&pn=${encodeURIComponent(senderName || 'Business')}&am=${amountDue}&cu=INR&tn=Inv-${invoice.invoice_number}`
-    : ''
-  const qrCodeUrl = upiUri
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(upiUri)}`
     : ''
 
   const handleSaveAccountDetails = async (e: React.FormEvent) => {
@@ -922,10 +921,10 @@ export default function InvoiceDetailPage({
                     </span>
                   </div>
                   <div className="id-card-body" style={{ textAlign: 'center' }}>
-                    {qrCodeUrl ? (
+                    {upiUri ? (
                       <div>
                         <div style={{ background: 'white', padding: 8, borderRadius: 10, display: 'inline-block', border: '1px solid rgba(0,0,0,.08)', boxShadow: '0 2px 8px rgba(0,0,0,.05)' }}>
-                          <img src={qrCodeUrl} alt="UPI QR Code" style={{ width: 140, height: 140, display: 'block' }} />
+                          <QRCodeSVG value={upiUri} marginSize={4} role="img" title="UPI QR Code" style={{ width: 140, height: 140, display: 'block' }} />
                         </div>
                         <div style={{ fontSize: 11, fontWeight: 700, color: '#1A140D', marginTop: 8 }}>
                           Scan with GPay / PhonePe / Paytm
@@ -1262,7 +1261,7 @@ export default function InvoiceDetailPage({
           </div>
         )}
         {/* Bank & UPI QR Code Remittance Section for PDF */}
-        {(qrCodeUrl || bankAccount || effectiveUpi) && (
+        {(upiUri || bankAccount || effectiveUpi) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FAFAF8', border: '1px solid #EAEAEA', borderRadius: 8, padding: '12px 16px', margin: '14px 0' }}>
             <div>
               <div style={{ fontSize: 9, fontWeight: 700, color: '#1B5E3B', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 4 }}>
@@ -1273,9 +1272,9 @@ export default function InvoiceDetailPage({
               {bankAccount && <div style={{ fontSize: 10, color: '#333' }}>Account No: <strong>{bankAccount}</strong> · IFSC: <strong>{bankIfsc}</strong></div>}
               {msmeUdyamNumber && <div style={{ fontSize: 9, color: '#666', marginTop: 3 }}>MSME URN: {msmeUdyamNumber}</div>}
             </div>
-            {qrCodeUrl && (
+            {upiUri && (
               <div style={{ textAlign: 'center' }}>
-                <img src={qrCodeUrl} alt="UPI QR" style={{ width: 68, height: 68, display: 'block', margin: '0 auto', border: '1px solid #DDD', borderRadius: 4 }} />
+                <QRCodeSVG value={upiUri} marginSize={4} role="img" title="UPI QR" style={{ width: 68, height: 68, display: 'block', margin: '0 auto', border: '1px solid #DDD', borderRadius: 4 }} />
                 <div style={{ fontSize: 7, color: '#777', marginTop: 2, fontWeight: 600 }}>Scan & Pay via UPI</div>
               </div>
             )}

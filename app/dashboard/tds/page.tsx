@@ -18,7 +18,7 @@ export default async function TDSRoute() {
     .from('invoices')
     .select(`
       id, invoice_number, status, total_amount, amount_due, issue_date, paid_at,
-      clients ( id, name, company_name, pan_number, email, phone, whatsapp )
+      clients ( id, name, company_name, pan_number:pan, email, phone, whatsapp )
     `)
     .eq('user_id', user.id)
     .order('issue_date', { ascending: false })

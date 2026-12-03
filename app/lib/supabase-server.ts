@@ -1,10 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 
-// Trust corporate proxy SSL certificate chain when running locally
-if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
-}
 
 // Fallback constants to prevent Next.js build-time static prerendering crashes
 const FALLBACK_SUPABASE_URL = 'https://xkeyonsreywpzigqmnuk.supabase.co'

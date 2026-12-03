@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
   title: 'Cancellation & Refund Policy — Settlr',
-  description: 'Cancellation and refund policy for Settlr subscription plans, billing cycles, and payment settlements compliant with Razorpay & RBI guidelines.',
+  description: 'Cancellation and refund policy for Settlr subscription plans, billing cycles, and payment settlements.',
 }
 
 export default function RefundPolicyPage() {
@@ -64,7 +64,7 @@ export default function RefundPolicyPage() {
           Cancellation & Refund Policy
         </h1>
         <p style={{ color: '#9CA3AF', fontSize: 14 }}>
-          Last Updated: September 2026 · Compliant with Reserve Bank of India (RBI) payment guidelines and Razorpay Merchant Terms.
+          Last Updated: September 2026.
         </p>
 
         <div className="card-highlight">
