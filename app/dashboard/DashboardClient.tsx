@@ -21,6 +21,7 @@ type Props = {
 const rupees = new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits:2, minimumFractionDigits:0 })
 const shortDate = new Intl.DateTimeFormat('en-IN', {day:'numeric', month:'short', timeZone:'Asia/Kolkata'})
 const areas = [
+  ['Today', 'Resolve blockers and check promises', 'today'],
   ['Proposals', 'Prepare a quote', 'proposals'], ['Contracts', 'Review terms', 'contracts'],
   ['Expenses', 'Record a cost', 'expenses'], ['Recurring invoices', 'Manage retainers', 'invoices/recurring'],
   ['GST', 'Review tax totals', 'gst'], ['Reports', 'See collections by period', 'reports'],
@@ -63,7 +64,7 @@ export default function DashboardClient({ userName, userEmail, dateStr, metrics,
               <b>{first(item.invoices)?.invoice_number || 'Invoice reminder'}</b>
               <small>{item.channel} · {shortDate.format(new Date(item.sent_at))}</small>
             </li>)}</ul> : <p className={styles.note}>Sent reminders will appear here.</p>}
-            <Link className={styles.loglink} href="/dashboard/reminders/log">Open sent log →</Link>
+            <Link className={styles.loglink} href="/dashboard/reminders/log">Open reminder history →</Link>
           </section>
         </div>
         <section className={styles.directory}><h2>Studio tools</h2><div>{areas.map(([name, task, route]) =>

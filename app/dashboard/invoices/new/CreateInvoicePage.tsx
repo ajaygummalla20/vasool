@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
+import { indiaDate } from '@/app/lib/invoice-status'
+import './editor.css'
 import Sidebar from '@/components/Sidebar'
 
 interface Client {
@@ -21,6 +23,13 @@ interface Contract {
 interface LineItem {
   id: string; description: string; qty: number; unit: string; rate: number
 }
+
+type Submission = {
+  p_request: string
+  p_details: Record<string, unknown>
+  p_items: LineItem[]
+}
+const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
 interface DuplicateData {
   client_id: string | null
@@ -54,9 +63,9 @@ function fmtINR(n: number) {
   }).format(n)
 }
 
-function today() { return new Date().toISOString().split('T')[0] }
+function today() { return indiaDate() }
 function addDays(d: string, n: number) {
-  const dt = new Date(d); dt.setDate(dt.getDate() + n)
+  const dt = new Date(d); dt.setUTCDate(dt.getUTCDate() + n)
   return dt.toISOString().split('T')[0]
 }
 
@@ -93,7 +102,7 @@ export default function CreateInvoicePage({
   const [clientNotes,  setClientNotes]  = useState('')
 
   const [items, setItems] = useState<LineItem[]>([
-    { id: uid(), description: '', qty: 1, unit: 'hrs', rate: 0 },
+    { id: 'first', description: '', qty: 1, unit: 'hrs', rate: 0 },
   ])
 
   const [applyGst, setApplyGst] = useState(true)
@@ -103,7 +112,16 @@ export default function CreateInvoicePage({
   const [igstPct,  setIgstPct]  = useState(18)
   const [discType, setDiscType] = useState<'pct' | 'fixed'>('pct')
   const [discVal,  setDiscVal]  = useState(0)
-  const [includeUpi, setIncludeUpi] = useState(true)
+  const busy = useRef(false)
+  const [issueError, setIssueError] = useState('')
+  const [pending, setPending] = useState<Submission | null>(null)
+  const storageKey = 'settlr:pending-invoice:' + userId
+  useEffect(() => {
+    try {
+      const cached = sessionStorage.getItem(storageKey)
+      if (cached) setPending(JSON.parse(cached))
+    } catch { /* The current tab can still retry in memory. */ }
+  }, [storageKey])
 
   const [openSec,  setOpenSec]  = useState('client')
   const [saving,   setSaving]   = useState(false)
@@ -125,12 +143,12 @@ export default function CreateInvoicePage({
   const selContract = contracts.find(c => c.id === contractId)
   const clientCts   = contracts.filter(c => c.client_id === clientId)
 
-  const subtotal  = items.reduce((s, i) => s + i.qty * i.rate, 0)
-  const discAmt   = discType === 'pct' ? subtotal * discVal / 100 : discVal
+  const subtotal  = items.reduce((s, i) => s + money(i.qty * i.rate), 0)
+  const discAmt   = discType === 'pct' ? money(subtotal * discVal / 100) : discVal
   const taxable   = Math.max(0, subtotal - discAmt)
-  const cgstAmt   = applyGst && gstType === 'cgst_sgst' ? taxable * cgstPct / 100 : 0
-  const sgstAmt   = applyGst && gstType === 'cgst_sgst' ? taxable * sgstPct / 100 : 0
-  const igstAmt   = applyGst && gstType === 'igst'      ? taxable * igstPct / 100 : 0
+  const cgstAmt   = applyGst && gstType === 'cgst_sgst' ? money(taxable * cgstPct / 100) : 0
+  const sgstAmt   = applyGst && gstType === 'cgst_sgst' ? money(taxable * sgstPct / 100) : 0
+  const igstAmt   = applyGst && gstType === 'igst'      ? money(taxable * igstPct / 100) : 0
   const total     = taxable + cgstAmt + sgstAmt + igstAmt
 
   // Auto-fill from contract
@@ -192,84 +210,60 @@ export default function CreateInvoicePage({
     setItems(p => p.map(i => i.id === id ? { ...i, [field]: val } : i))
   const toggle = (s: string) => setOpenSec(p => p === s ? '' : s)
 
-  const buildPayload = useCallback((num: string, status: 'draft' | 'sent') => {
-    let finalNotes = clientNotes || ''
-    if (docType === 'credit_note' && originalInvRef) {
-      finalNotes = `[Credit Note for Invoice #${originalInvRef} | Reason: ${creditNoteReason}]\n${finalNotes}`.trim()
-    }
-    return {
-      user_id: userId, client_id: clientId, contract_id: contractId || null,
-      invoice_number: num, issue_date: issueDate, due_date: dueDate,
-      payment_terms: paymentTerms, late_fee_terms: lateFeeTerms || null,
-      notes: finalNotes || null, client_notes: finalNotes || null, subtotal,
-      discount_pct: discType === 'pct' ? discVal : 0,
-      discount_amount: discAmt, taxable_amount: taxable,
-      cgst_pct: gstType === 'cgst_sgst' ? cgstPct : 0,
-      sgst_pct: gstType === 'cgst_sgst' ? sgstPct : 0,
-      igst_pct: gstType === 'igst' ? igstPct : 0,
-      cgst_amount: cgstAmt, sgst_amount: sgstAmt, igst_amount: igstAmt,
-      total_amount: total, amount_due: total, status,
-      reminders_enabled: status === 'sent',
-      sent_at: status === 'sent' ? new Date().toISOString() : null,
-    }
-  }, [userId, clientId, contractId, docType, originalInvRef, creditNoteReason,
-      issueDate, dueDate, paymentTerms, lateFeeTerms,
-      clientNotes, subtotal, discType, discVal, discAmt, taxable, gstType,
-      cgstPct, sgstPct, igstPct, cgstAmt, sgstAmt, igstAmt, total])
-
-  const saveInvoice = async (status: 'draft' | 'sent') => {
-    if (!clientId)                                { alert('Please select a client'); return }
-    if (items.some(i => !i.description.trim()))   { alert('Fill all line item descriptions'); return }
-    if (total <= 0)                               { alert('Invoice total must be > ₹0'); return }
-    status === 'draft' ? setSaving(true) : setSending(true)
+  async function submit(request: Submission) {
+    if (busy.current) return
+    busy.current = true
+    setIssueError('')
+    setPending(request)
+    try { sessionStorage.setItem(storageKey, JSON.stringify(request)) } catch {}
+    request.p_details.status === 'draft' ? setSaving(true) : setSending(true)
     try {
-      const sb = getSupabase()
-      const { data: num, error: numErr } = await sb.rpc('generate_invoice_number', { p_user_id: userId })
-      if (numErr) throw numErr
-      let invoiceNumber = num as string
-      if (docType === 'proforma') {
-        invoiceNumber = `PI-${invoiceNumber.replace(/^[A-Z]+-/, '')}`
-      } else if (docType === 'credit_note') {
-        invoiceNumber = `CN-${invoiceNumber.replace(/^[A-Z]+-/, '')}`
-      }
-      setInvNum(invoiceNumber)
-
-      const { data: inv, error: invErr } = await sb.from('invoices').insert(buildPayload(invoiceNumber, status)).select('id').single()
-      if (invErr) throw invErr
-
-      const createdInvoiceId = inv.id
-
-      try {
-        const { error: itemsErr } = await sb.from('invoice_items').insert(
-          items.map((it, idx) => ({ invoice_id: inv.id, description: it.description, quantity: it.qty, unit: it.unit, unit_price: it.rate, sort_order: idx }))
-        )
-        if (itemsErr) throw itemsErr
-
-        if (status === 'sent') {
-          const dueTs = new Date(dueDate)
-          const { error: remErr } = await sb.from('reminders').insert(
-            [7, 14, 30].map(d => {
-              const t = new Date(dueTs); t.setDate(t.getDate() + d)
-              return { invoice_id: inv.id, user_id: userId, channel: 'whatsapp', status: 'scheduled', scheduled_at: t.toISOString(), days_overdue: d, used_contract_context: !!contractId }
-            })
-          )
-          if (remErr) {
-            console.warn('[Reminders schedule warning]:', remErr.message)
-          }
+      const { data, error, status } = await getSupabase().rpc('issue_invoice', request)
+      if (error) {
+        if (status >= 400 && status < 500 && status !== 408) {
+          setPending(null)
+          try { sessionStorage.removeItem(storageKey) } catch {}
+          throw new Error(error.message)
         }
-      } catch (childErr: any) {
-        // Rollback orphaned invoice header to preserve data integrity
-        console.error('[Rolling back incomplete invoice header]:', createdInvoiceId, childErr)
-        await sb.from('invoices').delete().eq('id', createdInvoiceId)
-        throw new Error(childErr?.message || 'Failed to save line items')
+        throw new Error('The invoice could not be confirmed. Retry the same submission when connected.')
       }
-
+      try { sessionStorage.removeItem(storageKey) } catch {}
       setSaved(true)
-      setTimeout(() => router.push('/dashboard/invoices'), 1400)
-    } catch (e: any) {
-      console.error('[Invoice save error]:', e)
-      alert(`Error saving invoice: ${e?.message || 'Please check your inputs and connection.'}`)
-    } finally { setSaving(false); setSending(false) }
+      router.replace('/dashboard/invoices/' + data)
+    } catch (err) {
+      setIssueError(err instanceof Error ? err.message : 'Could not confirm the invoice.')
+    } finally {
+      busy.current = false
+      setSaving(false)
+      setSending(false)
+    }
+  }
+
+  function saveInvoice(status: 'draft' | 'sent') {
+    if (pending || saved || busy.current) return
+    if (!clientId) { setOpenSec('client'); setIssueError('Choose a client for this invoice.'); return }
+    const invalid = items.findIndex(i => !i.description.trim() || !(i.qty > 0) || i.rate < 0)
+    if (invalid >= 0) {
+      setIssueError('Check the description, quantity and rate for item ' + (invalid+1) + '.')
+      document.getElementById('description-' + items[invalid].id)?.focus()
+      return
+    }
+    if (!issueDate || !dueDate || dueDate < issueDate) { setOpenSec('details'); setIssueError('Choose a due date on or after the issue date.'); return }
+    if (!(total > 0) || discVal < 0 || discAmt > subtotal) { setOpenSec('gst'); setIssueError('Check the discount and enter a positive invoice total.'); return }
+    const notes = docType === 'credit_note' && originalInvRef
+      ? `[Credit Note for Invoice #${originalInvRef} | Reason: ${creditNoteReason}]\n${clientNotes}`.trim() : clientNotes
+    void submit({
+      p_request: crypto.randomUUID(), p_items: items,
+      p_details: {
+        kind: docType, status, client_id: clientId, contract_id: contractId || null,
+        issue_date: issueDate, due_date: dueDate, payment_terms: paymentTerms,
+        late_fee_terms: lateFeeTerms || null, notes: notes || null,
+        discount_pct: discType === 'pct' ? discVal : 0, discount_amount: discAmt,
+        cgst_pct: applyGst && gstType === 'cgst_sgst' ? cgstPct : 0,
+        sgst_pct: applyGst && gstType === 'cgst_sgst' ? sgstPct : 0,
+        igst_pct: applyGst && gstType === 'igst' ? igstPct : 0,
+      },
+    })
   }
 
   const filteredClients = clients.filter(c =>
@@ -383,26 +377,6 @@ export default function CreateInvoicePage({
         .ct-rm:hover{background:rgba(26,20,13,.06);color:#1A140D}
 
         /* ── LINE ITEMS — CSS grid, no HTML table ── */
-        .items-hdr{display:grid;grid-template-columns:1fr 70px 80px 110px 90px 32px;gap:8px;padding:0 0 8px;border-bottom:1px solid rgba(26,20,13,.08);margin-bottom:4px}
-        .items-col{font-size:9px;font-weight:600;color:rgba(26,20,13,.40);text-transform:uppercase;letter-spacing:.07em}
-        .items-col.r{text-align:right}
-
-        .item-row{display:grid;grid-template-columns:1fr 70px 80px 110px 90px 32px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(26,20,13,.04)}
-        .item-row:last-of-type{border-bottom:none}
-
-        .ii{width:100%;background:#F7F5F0;border:1.5px solid rgba(26,20,13,.12);border-radius:7px;padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:12px;color:#1A140D;outline:none;transition:all .15s;display:block;box-sizing:border-box}
-        .ii::placeholder{color:rgba(26,20,13,.32)}
-        .ii:focus{background:white;border-color:#2D8A58;box-shadow:0 0 0 2px rgba(45,138,88,.10)}
-        .ii.r{text-align:right}
-        .ii-sl{width:100%;color-scheme:light;background:#F7F5F0;border:1.5px solid rgba(26,20,13,.12);border-radius:7px;padding:7px 24px 7px 8px;font-family:'DM Sans',sans-serif;font-size:11px;color:#1A140D;outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg width='8' height='5' viewBox='0 0 10 6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%231A140D' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 6px center;display:block;box-sizing:border-box}
-        .ii-sl:focus{background-color:white;border-color:#2D8A58;box-shadow:0 0 0 2px rgba(45,138,88,.10)}
-        .ii-sl option{background-color:#FFFFFF;color:#1A140D}
-        .item-amt{font-size:12px;font-weight:600;color:#1A140D;text-align:right;padding-right:2px;white-space:nowrap}
-        .del-btn{width:28px;height:28px;border-radius:7px;background:rgba(192,57,43,.08);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s;flex-shrink:0}
-        .del-btn:hover{background:rgba(192,57,43,.20)}
-        .add-item-btn{display:flex;align-items:center;gap:7px;padding:10px 0 2px;font-size:12px;font-weight:500;color:#1B5E3B;cursor:pointer;background:none;border:none;font-family:'DM Sans',sans-serif;transition:opacity .15s}
-        .add-item-btn:hover{opacity:.72}
-
         /* gst */
         .gst-tabs{display:flex;gap:2px;background:#F0EDE8;border-radius:8px;padding:3px;margin-bottom:14px}
         .gst-tab{flex:1;padding:7px;border-radius:6px;font-size:11px;font-weight:500;cursor:pointer;border:none;font-family:'DM Sans',sans-serif;transition:all .15s;text-align:center;background:transparent;color:rgba(26,20,13,.42)}
@@ -484,7 +458,6 @@ export default function CreateInvoicePage({
           .fc{padding:16px; overflow:visible}
           .sc{margin-bottom:12px}
           .sc-bd{padding:14px 16px; overflow-x:auto}
-          .items-hdr, .item-row{min-width:480px}
         }
         @media(max-width:600px){
           .g2{grid-template-columns:1fr}
@@ -508,24 +481,29 @@ export default function CreateInvoicePage({
               <div className="vd"/>
               <div>
                 <div role="heading" aria-level={1} className="tp-t ws-title">Create invoice</div>
-                <div className="tp-s">{invNum} · {new Date(issueDate).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
+                <div className="tp-s">Preview · {invNum} · {new Date(issueDate).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
               </div>
             </div>
             <div className="tp-r">
               <button className="b-ghost" onClick={() => router.push('/dashboard/invoices')}>Cancel</button>
-              <button className="b-draft" onClick={() => saveInvoice('draft')} disabled={saving||sending}>
+              <button className="b-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending}>
                 {saving && <Spinner/>}
                 {saving ? 'Saving…' : 'Save draft'}
               </button>
-              <button className="b-send" onClick={() => saveInvoice('sent')} disabled={saving||sending}>
+              <button className="b-send" onClick={() => saveInvoice('sent')} disabled={!!pending||saved||saving||sending}>
                 {sending ? <Spinner/>
                   : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>}
-                {sending ? 'Sending…' : 'Send invoice'}
+                {sending ? 'Issuing…' : 'Issue invoice'}
               </button>
             </div>
           </div>
 
-          <div className="bd">
+          {issueError && <div className="issue-feedback" role="alert">{issueError}</div>}
+          {pending && !saved && <div className="issue-feedback" role="status">
+            {saving || sending ? 'Saving your invoice…' : <><span>Unconfirmed submission · {pending.p_items[0]?.description}</span>
+            <button onClick={() => submit(pending)}>Retry original submission</button></>}
+          </div>}
+          <div className="bd" inert={!!pending || saved}>
             {/* LEFT FORM */}
             <div className="fc">
 
@@ -543,7 +521,7 @@ export default function CreateInvoicePage({
 
               {/* 1. Client */}
               <div className="sc">
-                <div className="sc-hd" onClick={() => toggle('client')}>
+                <button type="button" className="sc-hd" aria-expanded={openSec === 'client' || !selClient} onClick={() => toggle('client')}>
                   <div className="sc-hd-l">
                     <div className="sc-ic" style={{background:'rgba(27,94,59,.10)', color:'#1B5E3B', display:'flex', alignItems:'center', justifyContent:'center'}}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -554,7 +532,7 @@ export default function CreateInvoicePage({
                     </div>
                   </div>
                   <svg className={`chv${openSec==='client'?' op':''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
+                </button>
                 {(openSec === 'client' || !selClient) && (
                   <div className="sc-bd">
                     {selClient ? (
@@ -595,26 +573,25 @@ export default function CreateInvoicePage({
                       </>
                     ) : (
                       <>
-                        <div className="lb">Search and select client</div>
-                        <div className="cd-wrap">
-                          <input className="in" placeholder="Type name or company…" value={clientSearch}
+                        <label className="lb" htmlFor="find-client">Search and select client</label>
+                        <div className="cd-wrap" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setShowDrop(false) }}>
+                          <input id="find-client" className="in" placeholder="Type name or company…" value={clientSearch}
                             onChange={e => { setClientSearch(e.target.value); setShowDrop(true) }}
                             onFocus={() => setShowDrop(true)}
-                            onBlur={() => setTimeout(() => setShowDrop(false), 180)}
                           />
                           {showDrop && (
                             <div className="cd-drop">
                               {filteredClients.length === 0
                                 ? <div className="cd-mt">No clients found — <span style={{color:'#1B5E3B',cursor:'pointer',fontWeight:500}} onClick={() => router.push('/dashboard/clients/new')}>add a client first</span></div>
                                 : filteredClients.map(c => (
-                                  <div key={c.id} className="cd-opt"
-                                    onMouseDown={() => { setClientId(c.id); setClientSearch(''); setShowDrop(false); setOpenSec('details') }}>
+                                  <button type="button" key={c.id} className="cd-opt"
+                                    onClick={() => { setClientId(c.id); setClientSearch(''); setShowDrop(false); setOpenSec('details') }}>
                                     <div className="cd-av" style={{background:clientColor(c.name)}}>{c.name.slice(0,2).toUpperCase()}</div>
                                     <div>
                                       <div className="cd-nm">{c.name}</div>
                                       {c.company_name && <div className="cd-co">{c.company_name}</div>}
                                     </div>
-                                  </div>
+                                  </button>
                                 ))
                               }
                             </div>
@@ -631,7 +608,7 @@ export default function CreateInvoicePage({
 
               {/* 2. Invoice Details */}
               <div className="sc">
-                <div className="sc-hd" onClick={() => toggle('details')}>
+                <button type="button" className="sc-hd" aria-expanded={openSec === 'details'} onClick={() => toggle('details')}>
                   <div className="sc-hd-l">
                     <div className="sc-ic" style={{background:'rgba(24,95,165,.10)', color:'#185FA5', display:'flex', alignItems:'center', justifyContent:'center'}}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -642,7 +619,7 @@ export default function CreateInvoicePage({
                     </div>
                   </div>
                   <svg className={`chv${openSec==='details'?' op':''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
+                </button>
                 {openSec === 'details' && (
                   <div className="sc-bd">
                     {/* Document Type Selector */}
@@ -731,67 +708,32 @@ export default function CreateInvoicePage({
                 )}
               </div>
 
-              {/* 3. Line Items — CSS grid, NOT HTML table */}
-              <div className="sc">
-                <div className="sc-hd" onClick={() => toggle('items')}>
-                  <div className="sc-hd-l">
-                    <div className="sc-ic" style={{background:'rgba(133,79,11,.10)', color:'#854F0B', display:'flex', alignItems:'center', justifyContent:'center'}}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                    </div>
-                    <div>
-                      <div className="sc-t">Line items</div>
-                      <div className="sc-s">{items.length} item{items.length !== 1 ? 's' : ''} · Subtotal {fmtINR(subtotal)}</div>
-                    </div>
+              <section className="invoice-lines" aria-labelledby="line-heading">
+                <header><h2 id="line-heading">Line items</h2><span>{items.length} {items.length === 1 ? 'item' : 'items'}</span></header>
+                {items.map((item, index) => <fieldset key={item.id} className="invoice-line">
+                  <legend>Item {index + 1}</legend>
+                  <label className="line-description">Description
+                    <input id={'description-' + item.id} value={item.description} placeholder="e.g. Website design"
+                      onChange={e => updateItem(item.id,'description',e.target.value)}/>
+                  </label>
+                  <label>Quantity<input type="number" min="0.01" step="0.01" value={item.qty || ''}
+                    onChange={e => updateItem(item.id,'qty',Number(e.target.value))}/></label>
+                  <label>Unit<select value={item.unit} onChange={e => updateItem(item.id,'unit',e.target.value)}>
+                    {[...new Set(['hrs','days','job','units','months','pcs',item.unit])].map(u => <option key={u}>{u}</option>)}
+                  </select></label>
+                  <label>Rate (₹)<input type="number" min="0" step="0.01" placeholder="0.00" value={item.rate || ''}
+                    onChange={e => updateItem(item.id,'rate',Number(e.target.value))}/></label>
+                  <div className="line-foot"><b>Amount &nbsp; {fmtINR(money(item.qty * item.rate))}</b>
+                    <span><button onClick={() => setItems(old => old.flatMap(i => i.id === item.id ? [i,{...i,id:uid()}] : [i]))}>Duplicate</button>
+                    {items.length > 1 && <button onClick={() => removeItem(item.id)}>Remove</button>}</span>
                   </div>
-                  <svg className={`chv${openSec==='items'?' op':''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
-                {openSec === 'items' && (
-                  <div className="sc-bd">
-                    {/* Column headers */}
-                    <div className="items-hdr">
-                      <div className="items-col">Description</div>
-                      <div className="items-col">Qty</div>
-                      <div className="items-col">Unit</div>
-                      <div className="items-col r">Rate (₹)</div>
-                      <div className="items-col r">Amount</div>
-                      <div/>
-                    </div>
-
-                    {/* Item rows */}
-                    {items.map(item => (
-                      <div key={item.id} className="item-row">
-                        <input className="ii" value={item.description}
-                          onChange={e => updateItem(item.id,'description',e.target.value)}
-                          placeholder="e.g. Web development services"/>
-                        <input className="ii r" type="number" min="0.01" step="0.01" value={item.qty}
-                          onChange={e => updateItem(item.id,'qty',parseFloat(e.target.value)||0)}/>
-                        <select className="ii-sl" value={item.unit} onChange={e => updateItem(item.id,'unit',e.target.value)}>
-                          {['hrs','days','job','units','months','pcs'].map(u => <option key={u} value={u}>{u}</option>)}
-                        </select>
-                        <input className="ii r" type="number" min="0" step="100" value={item.rate}
-                          onChange={e => updateItem(item.id,'rate',parseFloat(e.target.value)||0)}/>
-                        <div className="item-amt">{fmtINR(item.qty * item.rate)}</div>
-                        <div>
-                          {items.length > 1 && (
-                            <button className="del-btn" onClick={() => removeItem(item.id)}>
-                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#C0392B" strokeWidth="2.5" strokeLinecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-
-                    <button className="add-item-btn" onClick={addItem}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1B5E3B" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                      Add line item
-                    </button>
-                  </div>
-                )}
-              </div>
+                </fieldset>)}
+                <footer><button className="line-add" onClick={addItem}>+ Add line item</button><strong>Subtotal &nbsp; {fmtINR(subtotal)}</strong></footer>
+              </section>
 
               {/* 4. GST & Totals */}
               <div className="sc">
-                <div className="sc-hd" onClick={() => toggle('gst')}>
+                <button type="button" className="sc-hd" aria-expanded={openSec === 'gst'} onClick={() => toggle('gst')}>
                   <div className="sc-hd-l">
                     <div className="sc-ic" style={{background:'rgba(124,58,237,.10)', color:'#7C3AED', display:'flex', alignItems:'center', justifyContent:'center'}}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></svg>
@@ -802,7 +744,7 @@ export default function CreateInvoicePage({
                     </div>
                   </div>
                   <svg className={`chv${openSec==='gst'?' op':''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
+                </button>
                 {openSec === 'gst' && (
                   <div className="sc-bd">
                     <div className="tog-row">
@@ -864,29 +806,20 @@ export default function CreateInvoicePage({
 
               {/* 5. Payment & Notes */}
               <div className="sc">
-                <div className="sc-hd" onClick={() => toggle('notes')}>
+                <button type="button" className="sc-hd" aria-expanded={openSec === 'notes'} onClick={() => toggle('notes')}>
                   <div className="sc-hd-l">
                     <div className="sc-ic" style={{background:'rgba(232,105,42,.10)', color:'#E8692A', display:'flex', alignItems:'center', justifyContent:'center'}}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                     </div>
                     <div>
-                      <div className="sc-t">Payment & notes</div>
-                      <div className="sc-s">UPI link · Message to client</div>
+                      <div className="sc-t">Client notes</div>
+                      <div className="sc-s">Message shown on the invoice</div>
                     </div>
                   </div>
                   <svg className={`chv${openSec==='notes'?' op':''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(26,20,13,.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
+                </button>
                 {openSec === 'notes' && (
                   <div className="sc-bd">
-                    <div className="upi-row">
-                      <div>
-                        <div className="upi-l">Include UPI payment link</div>
-                        <div className="upi-s">Client pays instantly — auto-marks invoice paid</div>
-                      </div>
-                      <button className="tog" style={{background:includeUpi?'#1B5E3B':'rgba(26,20,13,.15)'}} onClick={() => setIncludeUpi(p => !p)}>
-                        <div className="tog-k" style={{left:includeUpi?'20px':'3px'}}/>
-                      </button>
-                    </div>
                     <div><div className="lb">Note to client <span className="op-lbl">optional</span></div>
                     <textarea className="ta" value={clientNotes} onChange={e => setClientNotes(e.target.value)} placeholder="e.g. Thank you for your business. Please process payment by the due date."/></div>
                   </div>
@@ -895,6 +828,7 @@ export default function CreateInvoicePage({
 
             </div>
 
+            <div className="mobile-invoice-total">Invoice total <strong>{fmtINR(total)}</strong></div>
             {/* RIGHT PANEL */}
             <div className="rp">
               <div className="rp-hdr">
@@ -941,19 +875,19 @@ export default function CreateInvoicePage({
               </div>
 
               <div className="rp-acts">
-                <button className="act-send" onClick={() => saveInvoice('sent')} disabled={saving||sending||!clientId||total<=0}>
+                <button className="act-send" onClick={() => saveInvoice('sent')} disabled={!!pending||saved||saving||sending||!clientId||total<=0}>
                   {sending ? <Spinner/>
                     : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>}
-                  {sending ? 'Sending…' : 'Send invoice + start reminders'}
+                  {sending ? 'Issuing…' : 'Issue invoice'}
                 </button>
-                <button className="act-draft" onClick={() => saveInvoice('draft')} disabled={saving||sending||!clientId||total<=0}>
+                <button className="act-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending||!clientId||total<=0}>
                   {saving ? 'Saving…' : 'Save as draft'}
                 </button>
               </div>
 
               <div className="rp-tip">
                 <div className="rp-tip-t">What happens next</div>
-                <div className="rp-tip-s">After sending, Settlr schedules WhatsApp reminders at Day 7, 14, and 30 if unpaid. All reminders stop the moment payment is received.</div>
+                <div className="rp-tip-s">Once issued, open the invoice to share it with your client. Follow-ups are scheduled for 7, 14 and 30 days after the due date.</div>
               </div>
             </div>
           </div>

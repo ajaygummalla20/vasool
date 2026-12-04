@@ -134,3 +134,9 @@ In Supabase -> **Authentication** -> **URL Configuration**:
 
 ## 📄 License
 Settlr is open-source software licensed under the [MIT License](LICENSE).
+
+### Invoice deployment check
+
+Apply `supabase/migrations/20261203000002_invoice_collections.sql` before deploying the invoice editor. After deployment, run `bash scripts/post-deploy-smoke.sh` with `SETTLR_APP_URL` set to the deployed origin and `PGDATABASE` set to the matching Postgres connection string in the environment. The runner needs Node, curl, psql and a database role that can create the temporary auth fixture and switch to the authenticated role.
+
+The check calls the deployed readiness endpoint, then exercises invoice creation, retry, reminder history and payment settlement in a database transaction. It rolls back the fixture and makes no external delivery requests.

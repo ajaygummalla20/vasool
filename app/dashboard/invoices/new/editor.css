@@ -1,0 +1,16 @@
+.workspace .fc{background:#f6f6ef}.workspace .sc-hd{width:100%;text-align:left;background:transparent}
+.invoice-lines{border:1px solid #ced8cc;border-radius:9px;background:#fffef9;color:#193f31;padding:clamp(14px,2vw,25px)}
+.invoice-lines header,.invoice-lines footer,.line-foot,.issue-feedback,.mobile-invoice-total{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.invoice-lines header span,.invoice-line legend{color:#526857;font:600 12px/1.4 Arial,sans-serif}
+.invoice-lines h2{font:500 25px/1.2 Georgia,serif;letter-spacing:-.03em}
+.invoice-line{min-width:0;margin:18px 0;padding:12px 0 4px;border:0;border-top:1px solid #d6ddd2;display:grid;gap:10px;grid-template-columns:minmax(100px,2.2fr) repeat(3,minmax(58px,1fr))}
+.invoice-line legend{padding-right:10px}.invoice-line label{min-width:0;color:#45604e;font:600 12px/1.5 Arial,sans-serif}
+.invoice-line input,.invoice-line select{display:block;width:100%;min-width:0;margin-top:4px;padding:9px;border:1px solid #aebcac;border-radius:5px;background:#fff;color:#163c30;font:15px/1.35 Arial}
+.line-foot{grid-column:1/-1}.line-foot b,.invoice-lines footer strong,.mobile-invoice-total strong{font-variant-numeric:tabular-nums}
+.line-foot button,.issue-feedback button{font:600 12px Arial;text-decoration:underline;padding:8px;background:transparent;color:#345944;cursor:pointer}
+.invoice-lines footer{border-top:1px solid #d6ddd2;padding-top:14px}.line-add{color:#fff;background:#24523c;padding:9px 13px;border-radius:5px;cursor:pointer}
+.issue-feedback{padding:10px 22px;background:#fff1d9;color:#633c16;font:14px/1.5 Arial}.mobile-invoice-total{display:none}
+@media(max-width:1100px){.workspace .bd{display:block}.mobile-invoice-total{display:flex;padding:16px;background:#204e3d;color:white}}
+@media(max-width:680px){.invoice-line{grid-template-columns:repeat(3,minmax(0,1fr))}.line-description{grid-column:1/-1}.invoice-line input,.invoice-line select{font-size:16px}.line-foot b{font-size:14px}}
+.workspace .cd-drop{position:static;margin-top:6px}.workspace .cd-opt{width:100%;text-align:left}
+@media(min-width:901px) and (max-width:1100px){.workspace .m{height:auto;overflow:visible}}

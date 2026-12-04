@@ -3,7 +3,7 @@ import { createClient } from '@/app/lib/supabase-server'
 import InvoiceDetailPage from './InvoiceDetailPage'
 
 interface PageProps {
-  searchParams: Promise<{ followup?: string; payment?: string }>
+  searchParams: Promise<{ followup?: string; payment?: string; reminder?: string }>
   params: Promise<{ id: string }>
 }
 
@@ -26,7 +26,7 @@ export default async function InvoiceDetailRoute({ params, searchParams }: PageP
   const { data: invoice, error: invError } = await supabase
     .from('invoices')
     .select(`
-      id, invoice_number, status,
+      id, invoice_number, status, promised_on, collection_blocker,
       total_amount, amount_due, discount_amount,
       cgst_pct, sgst_pct, igst_pct,
       issue_date, due_date, sent_at, paid_at,
@@ -65,6 +65,7 @@ export default async function InvoiceDetailRoute({ params, searchParams }: PageP
 
   return (
     <InvoiceDetailPage
+      reminderId={(await searchParams).reminder}
       startPayment={(await searchParams).payment === '1'}
       startFollowUp={(await searchParams).followup === '1'}
       invoice={invoice as any}
