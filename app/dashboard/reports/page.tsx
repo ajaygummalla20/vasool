@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
+import { readAllRows } from '@/app/lib/read-all-rows'
 import ReportsPage from './ReportsPage'
 
 export default async function ReportsRoute() {
@@ -7,41 +8,16 @@ export default async function ReportsRoute() {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name')
-    .eq('id', user.id)
-    .single()
+  const [{ data: profile }, invoices, payments, expenses] = await Promise.all([
+    supabase.from('profiles').select('full_name').eq('id', user.id).single(),
+    readAllRows(() => supabase.from('invoices')
+      .select('id, client_id, total_amount, amount_due, issue_date, due_date, document_kind, status, credit_applied_at, clients(name)')
+      .eq('user_id', user.id)),
+    readAllRows(() => supabase.from('payments').select('id, invoice_id, amount, withheld_amount, paid_at')
+      .eq('user_id', user.id)),
+    readAllRows(() => supabase.from('expenses').select('id, amount, expense_date').eq('user_id', user.id)),
+  ])
 
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select('id, invoice_number, status, total_amount, amount_due, issue_date, due_date, paid_at, clients ( name )')
-    .eq('user_id', user.id)
-    .order('issue_date', { ascending: false })
-
-  const { data: payments } = await supabase
-    .from('payments')
-    .select('id, amount, method, paid_at')
-    .eq('user_id', user.id)
-    .order('paid_at', { ascending: false })
-
-  let expenses: any[] = []
-  try {
-    const { data } = await supabase
-      .from('expenses')
-      .select('id, amount, category, expense_date, gst_amount')
-      .eq('user_id', user.id)
-      .order('expense_date', { ascending: false })
-    expenses = data || []
-  } catch { expenses = [] }
-
-  return (
-    <ReportsPage
-      invoices={(invoices as any) || []}
-      payments={payments || []}
-      expenses={expenses}
-      userName={profile?.full_name || user.email?.split('@')[0] || ''}
-      userEmail={user.email || ''}
-    />
-  )
+  return <ReportsPage invoices={invoices.map(i => ({ ...i, clientName: (Array.isArray(i.clients) ? i.clients[0] : i.clients)?.name || 'Unassigned' }))}
+    payments={payments} expenses={expenses} userName={profile?.full_name || user.email?.split('@')[0] || ''} userEmail={user.email || ''} />
 }

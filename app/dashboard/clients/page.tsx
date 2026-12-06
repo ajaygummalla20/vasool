@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
+import { readAllRows } from '@/app/lib/read-all-rows'
 import Sidebar from '@/components/Sidebar'
 
 interface Client {
@@ -13,9 +14,8 @@ interface Client {
   phone: string | null
   whatsapp: string | null
   city: string | null
-  total_invoiced: number
-  total_paid: number
-  avg_payment_days: number | null
+  net_invoiced: number
+  outstanding: number
   created_at: string
 }
 
@@ -47,8 +47,8 @@ export default function ClientsPage() {
   useEffect(() => {
     const load = async () => {
       const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
       )
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/login'); return }
@@ -59,67 +59,12 @@ export default function ClientsPage() {
         .from('profiles').select('full_name').eq('id', user.id).single()
       setUserName(profile?.full_name || user.email?.split('@')[0] || '')
 
-      // 1. Fetch clients and user invoices in parallel
-      const [clientRes, invRes] = await Promise.all([
-        supabase
-          .from('clients')
-          .select('*')
-          .eq('user_id', user.id)
-          .or('is_archived.is.null,is_archived.eq.false')
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('invoices')
-          .select('client_id, total_amount, amount_due, status')
-          .eq('user_id', user.id)
-      ])
-
-      let rawClients = clientRes.data
-
-      // Fallback query if is_archived is not yet populated
-      if (clientRes.error) {
-        console.warn('[Clients query fallback]:', clientRes.error.message)
-        const fallback = await supabase
-          .from('clients')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-
-        if (fallback.error) {
-          setErrorMsg('Failed to load client directory: ' + fallback.error.message)
-          setLoading(false)
-          return
-        }
-        rawClients = fallback.data
+      try {
+        const rows = await readAllRows<Client>(() => supabase.rpc('client_balances'))
+        setClients(rows.sort((a, b) => b.created_at.localeCompare(a.created_at)))
+      } catch {
+        setErrorMsg('Could not load client balances. Refresh to try again.')
       }
-
-      // Compute aggregate invoice totals per client
-      const invByClient = new Map<string, { total: number; paid: number }>()
-      for (const inv of (invRes.data || [])) {
-        if (!inv.client_id) continue
-        const curr = invByClient.get(inv.client_id) || { total: 0, paid: 0 }
-        curr.total += Number(inv.total_amount || 0)
-        curr.paid += (Number(inv.total_amount || 0) - Number(inv.amount_due || 0))
-        invByClient.set(inv.client_id, curr)
-      }
-
-      const enriched: Client[] = (rawClients || []).map((c: any) => {
-        const stats = invByClient.get(c.id) || { total: 0, paid: 0 }
-        return {
-          id: c.id,
-          name: c.name,
-          company_name: c.company_name || null,
-          email: c.email || null,
-          phone: c.phone || null,
-          whatsapp: c.whatsapp || null,
-          city: c.city || null,
-          total_invoiced: stats.total,
-          total_paid: stats.paid,
-          avg_payment_days: c.avg_payment_days || null,
-          created_at: c.created_at,
-        }
-      })
-
-      setClients(enriched)
       setLoading(false)
     }
     load()
@@ -352,13 +297,13 @@ export default function ClientsPage() {
 
                     <div className="cl-card-stats">
                       <div className="cl-stat ws-stat">
-                        <div className="cl-stat-l">Total invoiced</div>
-                        <div className="cl-stat-n">{fmtINR(c.total_invoiced || 0)}</div>
+                        <div className="cl-stat-l">Invoiced after credits</div>
+                        <div className="cl-stat-n">{fmtINR(c.net_invoiced || 0)}</div>
                       </div>
                       <div className="cl-stat ws-stat">
-                        <div className="cl-stat-l">Avg payment</div>
+                        <div className="cl-stat-l">Outstanding</div>
                         <div className="cl-stat-n">
-                          {c.avg_payment_days ? `${c.avg_payment_days}d` : '—'}
+                          {fmtINR(c.outstanding)}
                         </div>
                       </div>
                     </div>

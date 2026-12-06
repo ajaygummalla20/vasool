@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import Sidebar from '@/components/Sidebar'
@@ -12,11 +12,11 @@ interface Client {
   gst_number: string | null; address: string | null
   city: string | null; state: string | null; pincode: string | null
   notes: string | null; created_at: string
-  total_invoiced: number; total_paid: number; avg_payment_days: number | null
 }
 
 interface Invoice {
   id: string; invoice_number: string; status: string
+  document_kind: string; credit_applied_at: string | null; credited_amount: number
   total_amount: number; amount_due: number
   issue_date: string; due_date: string
   sent_at: string | null; paid_at: string | null
@@ -29,6 +29,7 @@ interface Reminder {
 }
 
 interface Props {
+  metrics: { net_invoiced: number; cash_received: number; outstanding: number; credits_applied: number; overdue_count: number; invoice_count: number }
   client: Client; invoices: Invoice[]; reminders: Reminder[]
   userName: string; userEmail: string; userId: string
 }
@@ -57,6 +58,7 @@ function daysOverdue(dueDate: string) {
 
 const STATUS_CFG: Record<string, { label: string; bg: string; color: string; dot: string }> = {
   draft: { label: 'Draft', bg: '#F1EFE8', color: '#444441', dot: '#888780' },
+  viewed: { label: 'Viewed', bg: '#E6F1FB', color: '#0C447C', dot: '#185FA5' },
   sent: { label: 'Sent', bg: '#E6F1FB', color: '#0C447C', dot: '#185FA5' },
   overdue: { label: 'Overdue', bg: '#FCEBEB', color: '#791F1F', dot: '#C0392B' },
   partially_paid: { label: 'Part paid', bg: '#FAEEDA', color: '#633806', dot: '#BA7517' },
@@ -78,14 +80,14 @@ const STATES = [
 
 function getSupabase() {
   return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 }
 
 // ── Component ──────────────────────────────────────────────────
 export default function ClientDetailPage({
-  client: initialClient, invoices, reminders,
+  client: initialClient, invoices, reminders, metrics,
   userName, userEmail, userId,
 }: Props) {
   const router = useRouter()
@@ -173,15 +175,6 @@ export default function ClientDetailPage({
       alert('Error saving. Please try again.')
     } finally { setSaving(false) }
   }
-
-  // ── Metrics ──
-  const metrics = useMemo(() => {
-    const totalInvoiced = invoices.reduce((s, i) => s + Number(i.total_amount), 0)
-    const totalPaid = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + Number(i.total_amount), 0)
-    const outstanding = invoices.filter(i => !['paid', 'cancelled', 'draft'].includes(i.status)).reduce((s, i) => s + Number(i.amount_due), 0)
-    const overdueCount = invoices.filter(i => i.status === 'overdue').length
-    return { totalInvoiced, totalPaid, outstanding, overdueCount, total: invoices.length }
-  }, [invoices])
 
   const initials = client.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
 
@@ -351,10 +344,10 @@ export default function ClientDetailPage({
             {/* Metrics */}
             <div className="cd-metrics">
               {[
-                { label: 'Total Invoiced', val: fmtINR(metrics.totalInvoiced), sub: `${metrics.total} invoice${metrics.total !== 1 ? 's' : ''}`, subColor: 'rgba(26,20,13,.40)' },
-                { label: 'Total Collected', val: fmtINR(metrics.totalPaid), sub: metrics.totalPaid > 0 ? 'Payments received' : 'No payments yet', subColor: '#1B5E3B' },
-                { label: 'Outstanding', val: fmtINR(metrics.outstanding), sub: metrics.overdueCount > 0 ? `${metrics.overdueCount} overdue` : 'All on track', subColor: metrics.overdueCount > 0 ? '#C0392B' : '#1B5E3B' },
-                { label: 'Avg Payment', val: client.avg_payment_days ? `${client.avg_payment_days}d` : '—', sub: client.avg_payment_days ? 'Average days to pay' : 'No data yet', subColor: 'rgba(26,20,13,.40)' },
+                { label: 'Invoiced after credits', val: fmtINR(metrics.net_invoiced), sub: `${metrics.invoice_count} invoice${metrics.invoice_count !== 1 ? 's' : ''}`, subColor: 'rgba(26,20,13,.40)' },
+                { label: 'Total Collected', val: fmtINR(metrics.cash_received), sub: metrics.cash_received > 0 ? 'Payments received' : 'No payments yet', subColor: '#1B5E3B' },
+                { label: 'Outstanding', val: fmtINR(metrics.outstanding), sub: metrics.overdue_count > 0 ? `${metrics.overdue_count} overdue` : 'All on track', subColor: metrics.overdue_count > 0 ? '#C0392B' : '#1B5E3B' },
+                { label: 'Credits applied', val: fmtINR(metrics.credits_applied), sub: 'Deducted from invoiced amount', subColor: 'rgba(26,20,13,.40)' },
               ].map(m => (
                 <div className="cd-met" key={m.label}>
                   <div className="cd-met-l">{m.label}</div>
@@ -398,7 +391,8 @@ export default function ClientDetailPage({
                     </div>
                     {invoices.map(inv => {
                       const cfg = STATUS_CFG[inv.status] || STATUS_CFG.draft
-                      const isOver = inv.status === 'overdue'
+                      const collectible = inv.document_kind === 'tax_invoice' && inv.status !== 'draft'
+                      const isOver = collectible && inv.amount_due > 0 && (inv.status === 'overdue' || daysOverdue(inv.due_date) > 0)
                       const isPaid = inv.status === 'paid'
                       return (
                         <div key={inv.id} className="cd-inv-row" onClick={() => router.push(`/dashboard/invoices/${inv.id}`)}>
@@ -409,7 +403,7 @@ export default function ClientDetailPage({
                           <div>
                             <div className="cd-badge" style={{ background: cfg.bg, color: cfg.color }}>
                               <div className="cd-badge-dot" style={{ background: cfg.dot }} />
-                              {cfg.label}
+                              {inv.document_kind === 'credit_note' ? (inv.credit_applied_at ? 'Credit applied' : 'Unapplied credit') : inv.document_kind === 'proforma' ? 'Proforma' : inv.credited_amount > 0 && Number(inv.amount_due) === 0 && !isPaid ? 'Credited' : cfg.label}
                             </div>
                           </div>
                           <div className="cd-inv-amt">{fmtINR(Number(inv.total_amount))}</div>
@@ -419,7 +413,7 @@ export default function ClientDetailPage({
                             {isPaid && inv.paid_at && <div style={{ fontSize: 9, color: '#1B5E3B', fontWeight: 500, marginTop: 2 }}>Paid {fmtDate(inv.paid_at)}</div>}
                           </div>
                           <div className="cd-inv-amt" style={{ color: isPaid ? '#1B5E3B' : isOver ? '#C0392B' : '#1A140D' }}>
-                            {isPaid ? '₹0' : fmtINR(Number(inv.amount_due))}
+                            {collectible ? fmtINR(Number(inv.amount_due)) : '—'}
                           </div>
                         </div>
                       )

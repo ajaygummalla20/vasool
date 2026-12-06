@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
 import Sidebar from '@/components/Sidebar'
 
@@ -14,7 +14,7 @@ interface Proposal {
   terms: string | null; notes: string | null; items: LineItem[] | null
   client_id: string | null; sent_at: string | null; accepted_at: string | null
   converted_invoice_id: string | null; created_at: string
-  clients: { name: string }[] | null
+  clients: { name: string } | { name: string }[] | null
 }
 
 interface Props {
@@ -30,23 +30,23 @@ const STATUS_CFG: Record<string, { label: string; bg: string; color: string }> =
   expired: { label: 'Expired', bg: 'rgba(251,191,36,.12)', color: '#FBBF24' },
 }
 
-function fmtINR(n: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n) }
+function fmtINR(n: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n) }
 function fmtDate(d: string | null) { return d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—' }
 const uid = () => Math.random().toString(36).slice(2, 8)
 
 function getSupabase() {
   return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 }
 
 export default function ProposalsPage({ proposals: initialProposals, clients, userName, userEmail, userId, previewNumber }: Props) {
-  const router = useRouter()
   const [proposals, setProposals] = useState<Proposal[]>(initialProposals)
   const [showModal, setShowModal] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [converting, setConverting] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [formError, setFormError] = useState('')
 
   const [form, setForm] = useState({
     title: '', client_id: '', scope_of_work: '',
@@ -55,7 +55,7 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
   })
   const [items, setItems] = useState<LineItem[]>([{ id: uid(), description: '', qty: 1, rate: 0 }])
 
-  const totalAmount = items.reduce((s, i) => s + i.qty * i.rate, 0)
+  const totalAmount = items.reduce((s, i) => s + Math.round(i.qty * i.rate * 100) / 100, 0)
 
   const stats = useMemo(() => {
     const total = proposals.length
@@ -66,15 +66,20 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
   }, [proposals])
 
   const handleSave = async () => {
-    if (!form.title) return
+    if (!form.title.trim() || saving) return
+    setFormError('')
+    const filteredItems = items.filter(item => item.description.trim() || item.rate !== 0)
+    if (filteredItems.some(item => !item.description.trim() || item.qty <= 0 || item.rate < 0)) {
+      setFormError('Enter a description, a positive quantity, and a nonnegative rate for each line item.')
+      return
+    }
     setSaving(true)
     try {
       const sb = getSupabase()
-      const filteredItems = items.filter(i => i.description)
       const { data, error } = await sb.from('proposals').insert({
         user_id: userId,
         proposal_number: previewNumber,
-        title: form.title,
+        title: form.title.trim(),
         client_id: form.client_id || null,
         total_amount: totalAmount,
         valid_until: form.valid_until || null,
@@ -90,42 +95,31 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
       setShowModal(false)
       setForm({ title: '', client_id: '', scope_of_work: '', valid_until: (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d.toISOString().split('T')[0] })(), terms: '', notes: '' })
       setItems([{ id: uid(), description: '', qty: 1, rate: 0 }])
-    } catch (e: any) {
-      console.error('Failed to save proposal:', e)
-      alert(e?.message || 'Failed to save proposal. Please check table permissions.')
+    } catch {
+      setFormError('Could not save this proposal. Your entries are still here. Try again.')
     }
     finally { setSaving(false) }
   }
 
-  const handleMarkSent = async (id: string) => {
-    const sb = getSupabase()
-    await sb.from('proposals').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', id)
-    setProposals(prev => prev.map(p => p.id === id ? { ...p, status: 'sent', sent_at: new Date().toISOString() } : p))
+  async function updateStatus(id: string, next: 'sent' | 'accepted') {
+    setActionError('')
+    const previous = next === 'sent' ? 'draft' : 'sent'
+    const timestamp = next === 'sent' ? 'sent_at' : 'accepted_at'
+    const { data, error } = await getSupabase().from('proposals')
+      .update({ status: next, [timestamp]: new Date().toISOString() })
+      .eq('id', id).eq('status', previous)
+      .select('status, sent_at, accepted_at').single()
+    if (error) { setActionError('Could not update this proposal. Refresh and try again.'); return }
+    setProposals(rows => rows.map(row => row.id === id ? { ...row, ...data } : row))
   }
 
-  const handleMarkAccepted = async (id: string) => {
-    const sb = getSupabase()
-    await sb.from('proposals').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', id)
-    setProposals(prev => prev.map(p => p.id === id ? { ...p, status: 'accepted', accepted_at: new Date().toISOString() } : p))
-  }
-
-  const handleConvertToInvoice = async (proposal: Proposal) => {
-    setConverting(proposal.id)
-    try {
-      const params = new URLSearchParams()
-      if (proposal.client_id) params.set('client_id', proposal.client_id)
-      if (proposal.notes) params.set('notes', proposal.notes)
-      router.push(`/dashboard/invoices/new?${params.toString()}`)
-    } finally {
-      setConverting(null)
-    }
-  }
-
-  const handleDelete = async (id: string) => {
+  async function handleDelete(id: string) {
     if (!confirm('Delete this proposal?')) return
-    const sb = getSupabase()
-    await sb.from('proposals').delete().eq('id', id)
-    setProposals(prev => prev.filter(p => p.id !== id))
+    setActionError('')
+    const { error } = await getSupabase().from('proposals').delete().eq('id', id)
+      .is('converted_invoice_id', null).select('id').single()
+    if (error) { setActionError('Could not delete this proposal. Refresh and try again.'); return }
+    setProposals(rows => rows.filter(row => row.id !== id))
   }
 
   return (
@@ -214,7 +208,7 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
               <div role="heading" aria-level={1} className="pp-title ws-title">Proposals & Estimates</div>
               <div className="pp-sub">Send quotes to clients → convert accepted proposals to invoices in 1 click</div>
             </div>
-            <button style={{ background: 'linear-gradient(135deg,#10B981,#059669)', border: 'none', borderRadius: 10, padding: '10px 20px', color: '#FFF', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: "'Outfit',sans-serif", boxShadow: '0 4px 16px rgba(16,185,129,.35)' }} onClick={() => setShowModal(true)}>
+            <button style={{ background: 'linear-gradient(135deg,#10B981,#059669)', border: 'none', borderRadius: 10, padding: '10px 20px', color: '#FFF', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: "'Outfit',sans-serif", boxShadow: '0 4px 16px rgba(16,185,129,.35)' }} onClick={() => { setFormError(''); setShowModal(true) }}>
               + New Proposal
             </button>
           </div>
@@ -240,6 +234,7 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
               </div>
             </div>
 
+            {actionError && <p role="alert">{actionError}</p>}
             {/* Proposal Cards Grid */}
             {proposals.length === 0 ? (
               <div className="pp-empty">No proposals yet. Create your first proposal to start sending quotes to clients!</div>
@@ -253,7 +248,7 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
                         <div>
                           <div className="pp-card-title">{p.title}</div>
                           <div className="pp-card-num">{p.proposal_number}</div>
-                          <div className="pp-card-client">{p.clients?.[0]?.name || '—'}</div>
+                          <div className="pp-card-client">{(Array.isArray(p.clients) ? p.clients[0]?.name : p.clients?.name) || '—'}</div>
                         </div>
                         <span className="pp-badge" style={{ background: cfg.bg, color: cfg.color }}>{cfg.label}</span>
                       </div>
@@ -264,17 +259,19 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
                       </div>
                       <div className="pp-card-actions">
                         {p.status === 'draft' && (
-                          <button className="pp-action" onClick={() => handleMarkSent(p.id)}>Mark Sent</button>
+                          <button className="pp-action" onClick={() => updateStatus(p.id, 'sent')}>Mark Sent</button>
                         )}
                         {p.status === 'sent' && (
-                          <button className="pp-action primary" onClick={() => handleMarkAccepted(p.id)}>Mark Accepted</button>
+                          <button className="pp-action primary" onClick={() => updateStatus(p.id, 'accepted')}>Mark Accepted</button>
                         )}
-                        {(p.status === 'accepted' || p.status === 'sent') && (
-                          <button className="pp-action primary" onClick={() => handleConvertToInvoice(p)} disabled={!!converting}>
-                            {converting === p.id ? 'Converting...' : 'Convert to Invoice'}
-                          </button>
+                        {p.status === 'accepted' && (
+                          <Link className="pp-action primary" href={p.converted_invoice_id
+                            ? '/dashboard/invoices/' + p.converted_invoice_id
+                            : '/dashboard/invoices/new?proposal=' + p.id}>
+                            {p.converted_invoice_id ? 'View invoice' : 'Convert to Invoice'}
+                          </Link>
                         )}
-                        <button className="pp-action danger" onClick={() => handleDelete(p.id)} title="Delete Proposal">
+                        <button disabled={!!p.converted_invoice_id} className="pp-action danger" onClick={() => handleDelete(p.id)} title="Delete Proposal">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ margin: '0 auto', display: 'block' }}><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         </button>
                       </div>
@@ -332,9 +329,10 @@ export default function ProposalsPage({ proposals: initialProposals, clients, us
             <div className="pp-field-label">Terms & Conditions</div>
             <textarea className="pp-input pp-textarea" placeholder="Payment terms, delivery timeline..." value={form.terms} onChange={e => setForm(f => ({ ...f, terms: e.target.value }))} />
 
+            {formError && <p role="alert">{formError}</p>}
             <div className="pp-modal-actions">
               <button className="pp-modal-cancel" onClick={() => setShowModal(false)}>Cancel</button>
-              <button className="pp-modal-save" onClick={handleSave} disabled={saving || !form.title}>
+              <button className="pp-modal-save" onClick={handleSave} disabled={saving || !form.title.trim()}>
                 {saving ? 'Saving...' : 'Create Proposal'}
               </button>
             </div>

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
+import { readAllRows } from '@/app/lib/read-all-rows'
 import TDSPage from './TDSPage'
 
 export default async function TDSRoute() {
@@ -13,22 +14,16 @@ export default async function TDSRoute() {
     .eq('id', user.id)
     .single()
 
-  // Fetch paid & partially paid invoices with client info
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select(`
-      id, invoice_number, status, total_amount, amount_due, issue_date, paid_at,
+  const [invoices, payments] = await Promise.all([
+    readAllRows(() => supabase.from('invoices').select(`
+      id, invoice_number, status, applied_credit:credited_amount, total_amount, amount_due, issue_date, paid_at,
       clients ( id, name, company_name, pan_number:pan, email, phone, whatsapp )
-    `)
-    .eq('user_id', user.id)
-    .order('issue_date', { ascending: false })
-
-  // Fetch payments
-  const { data: payments } = await supabase
-    .from('payments')
-    .select('id, invoice_id, amount, withheld_amount, withheld_section, method, paid_at, created_at')
-    .eq('user_id', user.id)
-    .order('paid_at', { ascending: false })
+    `).eq('user_id', user.id).eq('document_kind', 'tax_invoice').not('status', 'in', '(draft,cancelled)')),
+    readAllRows(() => supabase.from('payments').select(
+      'id, invoice_id, amount, withheld_amount, withheld_section, method, paid_at, created_at'
+    ).eq('user_id', user.id)),
+  ])
+  invoices.sort((a,b) => b.issue_date.localeCompare(a.issue_date))
 
   const userName = profile?.business_name || profile?.full_name || user.email?.split('@')[0] || ''
 

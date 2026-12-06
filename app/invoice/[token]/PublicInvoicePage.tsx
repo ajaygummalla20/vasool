@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react'
 
 interface InvoiceItem { id: string; description: string; quantity: number; unit: string; unit_price: number }
 interface InvoiceData {
-  invoice: { id: string; invoice_number: string; status: string; total_amount: number; amount_due: number; discount_amount: number | null; cgst_pct: number | null; sgst_pct: number | null; igst_pct: number | null; issue_date: string; due_date: string; paid_at: string | null; payment_terms: string | null; late_fee_terms: string | null; notes: string | null }
+  invoice: { id: string; invoice_number: string; document_kind: string; credited_amount: number; credit_applied_at: string | null; status: string; total_amount: number; amount_due: number; discount_amount: number | null; cgst_pct: number | null; sgst_pct: number | null; igst_pct: number | null; issue_date: string; due_date: string; paid_at: string | null; payment_terms: string | null; late_fee_terms: string | null; notes: string | null }
   items: InvoiceItem[]
   sender: { name: string; gst: string; address: string; phone: string; upiId?: string; bankName?: string; bankAccount?: string; bankIfsc?: string; msmeUdyam?: string }
   client: { name: string; company_name: string | null; email: string | null; gst_number: string | null; city: string | null; state: string | null; address: string | null } | null
@@ -65,6 +65,8 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
   )
 
   const { invoice, items, sender, client } = data
+  const isCredit = invoice.document_kind === 'credit_note'
+  const title = isCredit ? 'Credit note' : invoice.document_kind === 'proforma' ? 'Proforma invoice' : 'Tax invoice'
   const cfg = STATUS_CFG[invoice.status] || STATUS_CFG.draft
 
   const subtotal = items.reduce((s, i) => s + i.quantity * i.unit_price, 0)
@@ -171,10 +173,10 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
               </div>
             </div>
             <div>
-              <div className="pub-inv-title">TAX INVOICE</div>
+              <div className="pub-inv-title">{title}</div>
               <div className="pub-inv-num">{invoice.invoice_number}</div>
               <div className="pub-status" style={{ background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}` }}>
-                {cfg.label}
+                {isCredit ? (invoice.credit_applied_at ? 'Applied' : invoice.status === 'draft' ? 'Draft' : 'Unapplied') : !invoice.amount_due && invoice.credited_amount > 0 && invoice.status !== 'paid' ? 'Settled with credit' : cfg.label}
               </div>
             </div>
           </div>
@@ -205,14 +207,14 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
                 <div className="pub-date-label">Issue Date</div>
                 <div className="pub-date-val">{fmtDate(invoice.issue_date)}</div>
               </div>
-              <div>
+              {!isCredit && <><div>
                 <div className="pub-date-label">Due Date</div>
                 <div className="pub-date-val">{fmtDate(invoice.due_date)}</div>
               </div>
               <div>
                 <div className="pub-date-label">Payment Terms</div>
                 <div className="pub-date-val">{invoice.payment_terms || 'Net 30'}</div>
-              </div>
+              </div></>}
             </div>
 
             <div className="pub-table-wrap">
@@ -248,7 +250,9 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
               {cgstAmt > 0 && <div className="pub-total-row"><span className="lbl">CGST ({invoice.cgst_pct}%)</span><span className="val">{fmtINR(cgstAmt)}</span></div>}
               {sgstAmt > 0 && <div className="pub-total-row"><span className="lbl">SGST ({invoice.sgst_pct}%)</span><span className="val">{fmtINR(sgstAmt)}</span></div>}
               {igstAmt > 0 && <div className="pub-total-row"><span className="lbl">IGST ({invoice.igst_pct}%)</span><span className="val">{fmtINR(igstAmt)}</span></div>}
-              <div className="pub-total-grand"><span className="lbl">Grand Total</span><span className="val">{fmtINR(grand)}</span></div>
+              <div className="pub-total-grand"><span className="lbl">{isCredit ? 'Credit amount' : 'Total'}</span><span className="val">{fmtINR(grand)}</span></div>
+              {invoice.credited_amount > 0 && <div className="pub-total-row"><span className="lbl">Credit applied</span><span className="val">−{fmtINR(invoice.credited_amount)}</span></div>}
+              {invoice.document_kind === 'tax_invoice' && Number(invoice.amount_due) !== grand && <div className="pub-total-grand"><span className="lbl">Balance due</span><span className="val">{fmtINR(invoice.amount_due)}</span></div>}
             </div>
 
             <div className="pub-words">
@@ -256,7 +260,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
             </div>
 
             {/* Instant Scan & Pay (UPI) & Bank Details */}
-            {!['paid', 'cancelled', 'draft'].includes(invoice.status) && (invoice.amount_due ?? invoice.total_amount) > 0 && (sender.upiId || sender.bankAccount) && (
+            {invoice.document_kind === 'tax_invoice' && !['paid', 'cancelled', 'draft'].includes(invoice.status) && (invoice.amount_due ?? invoice.total_amount) > 0 && (sender.upiId || sender.bankAccount) && (
               <div style={{ background: 'linear-gradient(135deg, rgba(27,94,59,.06), rgba(27,94,59,.02))', border: '1px solid rgba(27,94,59,.2)', borderRadius: 12, padding: '18px 22px', margin: '20px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#1B5E3B', textTransform: 'uppercase', letterSpacing: '.06em', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -323,7 +327,7 @@ export default function PublicInvoicePage({ invoiceId }: { invoiceId: string }) 
                 <div className="pub-notes-text">{invoice.notes}</div>
               </div>
             )}
-            {invoice.late_fee_terms && (
+            {!isCredit && invoice.late_fee_terms && (
               <div className="pub-notes">
                 <div className="pub-notes-label">Late Fee Terms</div>
                 <div className="pub-notes-text">{invoice.late_fee_terms}</div>

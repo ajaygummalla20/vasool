@@ -140,3 +140,26 @@ Settlr is open-source software licensed under the [MIT License](LICENSE).
 Apply `supabase/migrations/20261203000002_invoice_collections.sql` before deploying the invoice editor. After deployment, run `bash scripts/post-deploy-smoke.sh` with `SETTLR_APP_URL` set to the deployed origin and `PGDATABASE` set to the matching Postgres connection string in the environment. The runner needs Node, curl, psql and a database role that can create the temporary auth fixture and switch to the authenticated role.
 
 The check calls the deployed readiness endpoint, then exercises invoice creation, retry, reminder history and payment settlement in a database transaction. It rolls back the fixture and makes no external delivery requests.
+
+### Upgrading billing and collections
+
+For an existing installation on the invoice-editor release, apply the five `20261205*.sql` files in `supabase/migrations/` in filename order before deploying the app. For a new installation, run the current `supabase/schema.sql` once.
+
+If the earlier invoice-collections migration stopped with error `22P02` on `public.reminder_status`, run the following in a separate SQL Editor submission. Once it commits, rerun the failed migration before applying the five new files.
+
+```sql
+alter type public.reminder_status add value if not exists 'opened';
+alter type public.reminder_status add value if not exists 'delivered';
+```
+
+**Native UPI subscription payments.** Billing shows the submitted reference as pending. An operator must match the payer and order to an actual bank credit, including the UTR, INR amount and destination account. After matching, run the following with a privileged database connection, substituting the verified values. Amounts are in rupees.
+
+```sql
+select public.reconcile_billing_order(
+  '<order ID>', 'native_upi', '<verified UTR>', 499.00, 'INR'
+);
+```
+
+Review legacy billing orders with an unknown gateway against the bank or provider records individually. Existing subscriptions keep their previously recorded entitlement. For YouPI, verify in staging that the deployed gateway delivers a signed `RECONCILED` event with the order ID, reference, amount in rupees and currency.
+
+**Historical credit notes and proformas.** The upgrade recognizes documents that have both the original number prefix and the old editor's note marker. Review remaining CN-/PI-prefixed documents individually, since accounts could use those prefixes for ordinary invoices. Confirm the original invoice, client and remaining balance before applying a historical credit. Review any existing cash receipts on that note separately. The upgrade preserves historical receipts and leaves the original invoice balance intact until a credit is applied.

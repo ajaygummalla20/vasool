@@ -11,7 +11,7 @@ export default async function TodayPage() {
   if (!user) redirect('/login')
   const today = indiaDate()
   const {data,error} = await db.from('invoices').select('id,invoice_number,amount_due,due_date,promised_on,collection_blocker,status,clients(name)')
-    .eq('user_id',user.id).gt('amount_due',0).not('status','in','(draft,paid,cancelled)')
+    .eq('user_id',user.id).eq('document_kind','tax_invoice').gt('amount_due',0).not('status','in','(draft,paid,cancelled)')
     .or(`collection_blocker.not.is.null,promised_on.not.is.null,due_date.lte.${today},status.eq.overdue`).order('due_date')
   if (error) throw new Error('Could not load collections')
   const rows = data || []
@@ -34,7 +34,9 @@ export default async function TodayPage() {
             {i.collection_blocker && <p>{i.collection_blocker}</p>}
             <p>{i.promised_on ? 'Promised '+i.promised_on : 'Due '+i.due_date}</p></div>
             <div><b>{Number(i.amount_due).toLocaleString('en-IN',{style:'currency',currency:'INR'})}</b>
-              <Link href={'/dashboard/invoices/'+i.id+'?followup=1'}>Prepare follow-up</Link></div></li>
+              {i.collection_blocker || (i.promised_on && i.promised_on > today)
+                ? <Link href={'/dashboard/invoices/'+i.id+'#collection-plan'}>{i.collection_blocker ? 'Resolve blocker' : 'Edit promise'}</Link>
+                : <Link href={'/dashboard/invoices/'+i.id+'?followup=1'}>Prepare follow-up</Link>}</div></li>
         })}</ul></section>)}
     </div></main></div>
 }

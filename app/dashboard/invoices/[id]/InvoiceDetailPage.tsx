@@ -54,6 +54,10 @@ interface Invoice {
   collection_blocker?: string | null
   id: string
   invoice_number: string
+  document_kind: string
+  credited_amount: number
+  credit_applied_at: string | null
+  original_invoice_id: string | null
   status: string
   total_amount: number
   amount_due: number
@@ -164,8 +168,8 @@ const METHOD_LABELS: Record<string, string> = {
 
 function getSupabase() {
   return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 }
 
@@ -217,14 +221,24 @@ export default function InvoiceDetailPage({
   const [showSummary, setShowSummary] = useState(false)
   const [copiedNotice, setCopiedNotice] = useState(false)
 
+  const isCredit = invoice.document_kind === 'credit_note'
+  const isProforma = invoice.document_kind === 'proforma'
+  const [applyingCredit, setApplyingCredit] = useState(false)
+  const [creditError, setCreditError] = useState('')
+  const canCollect = !isCredit && !isProforma && !['draft', 'paid', 'cancelled'].includes(invStatus) && Number(amountDue) > 0
+  const settledWithCredit = !isCredit && invoice.credited_amount > 0 && Number(amountDue) === 0 && invStatus !== 'paid'
   const isPaid = invStatus === 'paid'
-  const isOverdue = invStatus === 'overdue'
+  const isOverdue = canCollect && invStatus === 'overdue'
   const overdueDays = daysOverdue(invoice.due_date)
   const cfg = STATUS_CFG[invStatus] || STATUS_CFG.draft
 
+  const displayStatus = isCredit
+    ? (invoice.credit_applied_at ? 'Credit applied' : invStatus === 'draft' ? 'Draft credit note' : 'Unapplied credit')
+    : settledWithCredit ? 'Settled with credit' : cfg.label
+
   // ── Dynamic NPCI UPI QR Code ──
   const effectiveUpi = currentUpi || ''
-  const upiUri = effectiveUpi
+  const upiUri = canCollect && effectiveUpi
     ? `upi://pay?pa=${effectiveUpi}&pn=${encodeURIComponent(senderName || 'Business')}&am=${amountDue}&cu=INR&tn=Inv-${invoice.invoice_number}`
     : ''
 
@@ -669,7 +683,7 @@ export default function InvoiceDetailPage({
               <div role="heading" aria-level={1} className="id-top-inv ws-title">{invoice.invoice_number}</div>
               <div className="id-badge" style={{ background: cfg.bg, color: cfg.color }}>
                 <div className="id-badge-dot" style={{ background: cfg.dot }} />
-                {cfg.label}
+                {displayStatus}
               </div>
             </div>
 
@@ -686,7 +700,7 @@ export default function InvoiceDetailPage({
                 </svg>
                 {linkCopied ? 'Copied' : 'Share Link'}
               </button>
-              {invoice.invoice_number.startsWith('PI-') && (
+              {isProforma && invStatus !== 'cancelled' && (
                 <button
                   className="id-btn-sec"
                   style={{ border: '1px solid #1B5E3B', color: '#1B5E3B', background: 'rgba(27,94,59,.06)', fontWeight: 700 }}
@@ -695,11 +709,8 @@ export default function InvoiceDetailPage({
                     setConvertingPi(true)
                     try {
                       const sb = getSupabase()
-                      const newNumber = invoice.invoice_number.replace(/^PI-/, 'INV-')
-                      await sb.from('invoices').update({
-                        invoice_number: newNumber,
-                        notes: (invoice.notes || '').replace(/PROFORMA INVOICE:.*?\n/g, ''),
-                      }).eq('id', invoice.id)
+                      const { data: newNumber, error } = await sb.rpc('convert_proforma', { p_invoice: invoice.id })
+                      if (error) throw error
                       alert(`Successfully converted to GST Tax Invoice ${newNumber}!`)
                       window.location.reload()
                     } catch (e) {
@@ -714,14 +725,30 @@ export default function InvoiceDetailPage({
                   Convert to Tax Invoice
                 </button>
               )}
-              <button
+              {canCollect && !isProforma && <button
                 className="id-btn-sec"
-                onClick={() => router.push(`/dashboard/invoices/new?type=credit_note&ref=${invoice.invoice_number}&clientId=${client?.id || ''}`)}
+                onClick={() => router.push(`/dashboard/invoices/new?type=credit_note&ref=${encodeURIComponent(invoice.invoice_number)}&clientId=${client?.id || ''}`)}
                 title="Issue GST Credit Note under Section 34"
               >
                 Issue Credit Note
-              </button>
-              {!isPaid && (
+              </button>}
+              {isCredit && !invoice.credit_applied_at && invoice.original_invoice_id && !['cancelled','paid','partially_paid'].includes(invStatus) && <button
+                className="id-btn-primary" disabled={applyingCredit}
+                onClick={async () => {
+                  setApplyingCredit(true)
+                  setCreditError('')
+                  try {
+                    const { error } = await getSupabase().rpc('post_credit_note', { p_credit: invoice.id, p_original_number: null })
+                    if (error) setCreditError(error.message)
+                    else router.refresh()
+                  } catch {
+                    setCreditError('Could not confirm the credit. Retry to check its status.')
+                  } finally {
+                    setApplyingCredit(false)
+                  }
+                }}>{applyingCredit ? 'Applying…' : 'Apply credit note'}</button>}
+              {creditError && <span role="alert">{creditError}</span>}
+              {canCollect && (
                 <button className="id-btn-wa" onClick={sendReminder}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
@@ -729,7 +756,7 @@ export default function InvoiceDetailPage({
                   Send Reminder
                 </button>
               )}
-              {!isPaid && !['draft', 'cancelled'].includes(invStatus) && Number(amountDue) > 0 && (
+              {canCollect && (
                 <button className="id-btn-primary" onClick={() => setShowPaidModal(true)}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M20 6L9 17l-5-5" />
@@ -741,7 +768,7 @@ export default function InvoiceDetailPage({
           </div>
 
           {/* Proforma Banner */}
-          {invoice.invoice_number.startsWith('PI-') && (
+          {isProforma && (
             <div className="id-banner" style={{ background: '#E6F1FB', borderColor: '#B3D4F0', color: '#0C447C' }}>
               <span className="w-2 h-2 rounded-full bg-blue-600 inline-block mr-2" />
               <span className="id-banner-text" style={{ color: '#0C447C' }}>
@@ -888,10 +915,11 @@ export default function InvoiceDetailPage({
 
               {/* Amount due pill */}
               <div className={`id-due-pill${isOverdue ? ' overdue-pill' : ''}`}>
-                <div className="id-due-label">{isPaid ? 'Total Paid' : 'Amount Due'}</div>
+                <div className="id-due-label">{isCredit ? 'Credit amount' : isProforma ? 'Estimate' : 'Balance due'}</div>
                 <div className="id-due-amount">
-                  {isPaid ? fmtINR(invoice.total_amount) : fmtINR(Number(amountDue))}
+                  {fmtINR(isCredit || isProforma ? invoice.total_amount : Number(amountDue))}
                 </div>
+                {invoice.credited_amount > 0 && <div>After {fmtINR(invoice.credited_amount)} in credit notes</div>}
                 {isPaid && paidAt && (
                   <div style={{ fontSize: 10, color: '#1B5E3B', fontWeight: 500, marginTop: 4 }}>
                     Paid on {fmtDate(paidAt)}
@@ -905,7 +933,7 @@ export default function InvoiceDetailPage({
               </div>
 
               {/* Dynamic NPCI UPI QR Code Card */}
-              {!isPaid && (
+              {canCollect && (
                 <div className="id-card ws-panel" style={{ border: '1px solid rgba(27,94,59,.2)', background: 'linear-gradient(135deg, rgba(27,94,59,.04), rgba(27,94,59,.01))' }}>
                   <div className="id-card-hdr" style={{ borderBottom: '1px solid rgba(27,94,59,.1)' }}>
                     <span className="id-card-title" style={{ color: '#1B5E3B', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1014,10 +1042,10 @@ export default function InvoiceDetailPage({
                         current: invStatus === 'overdue' && !isPaid,
                       },
                       {
-                        label: 'Payment Received',
-                        sub: isPaid ? 'Invoice fully settled' : 'Awaiting payment',
+                        label: isCredit ? 'Credit applied' : settledWithCredit ? 'Balance settled' : 'Payment Received',
+                        sub: isCredit ? displayStatus : settledWithCredit ? 'Settled with credit' : isPaid ? 'Invoice fully settled' : 'Awaiting payment',
                         date: paidAt ? fmtDate(paidAt) : undefined,
-                        done: isPaid,
+                        done: isPaid || settledWithCredit || !!invoice.credit_applied_at,
                         current: false,
                       },
                     ].map((step, i) => (
@@ -1071,7 +1099,7 @@ export default function InvoiceDetailPage({
               <div className="id-card ws-panel">
                 <div className="id-card-hdr">
                   <span className="id-card-title">Reminder History</span>
-                  {!isPaid && (
+                  {canCollect && (
                     <button
                       style={{ fontSize: 10, fontWeight: 600, color: '#25D366', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif" }}
                       onClick={sendReminder}
@@ -1129,10 +1157,10 @@ export default function InvoiceDetailPage({
             </div>
           </div>
           <div>
-            <div className="pdf-title">TAX INVOICE</div>
+            <div className="pdf-title">{isCredit ? 'Credit note' : isProforma ? 'Proforma invoice' : 'Tax invoice'}</div>
             <div className="pdf-inv-num">{invoice.invoice_number}</div>
             <div className="pdf-status-badge" style={{ background: cfg.bg, color: cfg.color, marginTop: 4 }}>
-              {cfg.label}
+              {displayStatus}
             </div>
           </div>
         </div>
@@ -1233,6 +1261,8 @@ export default function InvoiceDetailPage({
             <span className="label">Grand Total</span>
             <span className="value">{fmtINR(grandTotal)}</span>
           </div>
+          {invoice.credited_amount > 0 && <div className="pdf-total-row"><span className="label">Credits applied</span><span className="value">−{fmtINR(invoice.credited_amount)}</span></div>}
+          {!isCredit && !isProforma && Number(amountDue) !== grandTotal && <div className="pdf-total-grand"><span className="label">Balance due</span><span className="value">{fmtINR(Number(amountDue))}</span></div>}
         </div>
 
         {/* Amount in Words */}
@@ -1254,7 +1284,7 @@ export default function InvoiceDetailPage({
           </div>
         )}
         {/* Bank & UPI QR Code Remittance Section for PDF */}
-        {(upiUri || bankAccount || effectiveUpi) && (
+        {canCollect && (upiUri || bankAccount || effectiveUpi) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FAFAF8', border: '1px solid #EAEAEA', borderRadius: 8, padding: '12px 16px', margin: '14px 0' }}>
             <div>
               <div style={{ fontSize: 9, fontWeight: 700, color: '#1B5E3B', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 4 }}>

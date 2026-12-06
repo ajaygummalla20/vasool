@@ -19,15 +19,9 @@ export default async function ProposalsRoute() {
     .eq('user_id', user.id)
     .order('name')
 
-  let proposals: any[] = []
-  try {
-    const { data } = await supabase
-      .from('proposals')
-      .select('*, clients ( name )')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-    proposals = data || []
-  } catch { proposals = [] }
+  const { data: proposals, error } = await supabase.from('proposals')
+    .select('*, clients ( name )').eq('user_id', user.id).order('created_at', { ascending: false })
+  if (error) throw error
 
   const counter = (profile?.invoice_counter || 1)
   const prefix = profile?.invoice_prefix || 'PROP'
@@ -35,7 +29,7 @@ export default async function ProposalsRoute() {
 
   return (
     <ProposalsPage
-      proposals={proposals}
+      proposals={proposals || []}
       clients={clients || []}
       userName={profile?.full_name || user.email?.split('@')[0] || ''}
       userEmail={user.email || ''}

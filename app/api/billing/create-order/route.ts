@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/app/lib/supabase-server'
+import { createAdminClient, createClient } from '@/app/lib/supabase-server'
 import { logSecurityEvent } from '@/app/lib/security-logger'
 
 // Plan pricing in paise (1 INR = 100 paise)
@@ -42,9 +42,10 @@ export async function POST(request: NextRequest) {
     const amountInPaise = PLAN_AMOUNTS[planId][validCycle]
     const amountInRupees = amountInPaise / 100
 
-    const isProduction = process.env.NODE_ENV === 'production'
+    const admin = createAdminClient()
+    if (!admin) return NextResponse.json({ error: 'Billing service unavailable' }, { status: 503 })
     const origin = request.nextUrl.origin
-    const merchantUpi = process.env.NEXT_PUBLIC_MERCHANT_UPI_ID || process.env.MERCHANT_UPI_ID || 'settlr@upi'
+    const merchantUpi = process.env.NEXT_PUBLIC_MERCHANT_UPI_ID || process.env.MERCHANT_UPI_ID
     const merchantName = process.env.MERCHANT_NAME || 'Settlr Technologies'
 
     // Check YouPI-PG Gateway configuration
@@ -57,13 +58,12 @@ export async function POST(request: NextRequest) {
     const razorpayKeyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID
     const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET
 
-    let orderId = `order_${user.id.slice(0, 6)}_${Date.now()}`
+    let orderId = `order_${crypto.randomUUID()}`
     let checkoutUrl = ''
-    let isTest = false
-    let gateway: 'native_upi' | 'youpi' | 'razorpay' | 'simulator' = 'native_upi'
+    let gateway: 'native_upi' | 'youpi' | 'razorpay' = 'native_upi'
 
     // 1. Try YouPI-PG Gateway if explicitly configured and active
-    if (youpiApiUrl && youpiMerchantId) {
+    if (youpiApiUrl && youpiMerchantId && process.env.YOUPI_WEBHOOK_SECRET) {
       gateway = 'youpi'
       try {
         const youpiRes = await fetch(`${youpiApiUrl}/api/v1/payments`, {
@@ -135,9 +135,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Persist pending order in Supabase
-    const { error: orderInsertError } = await supabase
+    if (gateway === 'native_upi' && !merchantUpi) {
+      return NextResponse.json({ error: 'Payment collection is unavailable' }, { status: 503 })
+    }
+    const { error: orderInsertError } = await admin
       .from('billing_orders')
       .insert({
+        gateway,
         user_id: user.id,
         order_id: orderId,
         plan_id: planId,
@@ -148,7 +152,7 @@ export async function POST(request: NextRequest) {
       })
 
     if (orderInsertError) {
-      console.warn('[Billing Order Insert Warning]:', orderInsertError.message)
+      return NextResponse.json({ error: 'Could not save the order. Please try again.' }, { status: 503 })
     }
 
     return NextResponse.json({
@@ -165,7 +169,7 @@ export async function POST(request: NextRequest) {
       keyId: razorpayKeyId || '',
       planId,
       cycle: validCycle,
-      isTest,
+      isTest: false,
     })
 
   } catch (err: any) {

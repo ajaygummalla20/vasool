@@ -2,39 +2,28 @@
 
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { hasOutstandingBalance, isOverdue } from '@/app/lib/invoice-status'
 import Sidebar from '@/components/Sidebar'
-
-interface Client {
-  id: string
-  name: string
-  company_name: string | null
-}
 
 interface Invoice {
   id: string
-  invoice_number: string
+  document_kind: string
   status: string
   total_amount: number
   amount_due: number
   issue_date: string
   due_date: string
-  paid_at: string | null
-  clients: Client | null
 }
 
 interface RecurringTemplate {
   id: string
   amount: number
   frequency: string // 'monthly' | 'weekly' | 'quarterly' | 'yearly'
-  next_issue_date: string
 }
 
 interface Expense {
   id: string
   amount: number
-  category: string
-  is_tax_deductible: boolean
-  expense_date: string
 }
 
 interface Props {
@@ -43,7 +32,7 @@ interface Props {
   expenses: Expense[]
   userName: string
   userEmail: string
-  userId: string
+  today: string
 }
 
 function fmtINR(n: number) {
@@ -67,11 +56,11 @@ export default function CashflowPage({
   expenses,
   userName,
   userEmail,
-  userId,
+  today,
 }: Props) {
   const router = useRouter()
-  const [openingBalance, setOpeningBalance] = useState<number>(100000) // Default starting cash in bank
-  const [punctualityWeight, setPunctualityWeight] = useState<number>(90) // 90% expected collection realization
+  const [openingBalance, setOpeningBalance] = useState<number>(0)
+  const [punctualityWeight, setPunctualityWeight] = useState(90)
   const [selectedHorizon, setSelectedHorizon] = useState<30 | 60 | 90>(90)
 
   // 1. Calculate Monthly Recurring Inflow (MRR)
@@ -86,21 +75,15 @@ export default function CashflowPage({
   }, [recurring])
 
   // 2. Calculate Average Monthly Expense Burn
-  const monthlyExpenseBurn = useMemo(() => {
-    if (expenses.length === 0) return 35000 // Estimated base operational burn
-    const totalExp = expenses.reduce((s, e) => s + Number(e.amount), 0)
-    return Math.round(totalExp / Math.max(1, Math.min(3, expenses.length))) || 35000
-  }, [expenses])
-
-  // 3. Compute 30-Day, 60-Day, 90-Day Buckets
-  const now = new Date()
+  const monthlyExpenseBurn = Math.round(expenses.reduce((sum, e) => sum + Number(e.amount), 0) / 3)
+  const now = new Date(today)
   const d30 = new Date(now.getTime() + 30 * 86400000)
   const d60 = new Date(now.getTime() + 60 * 86400000)
   const d90 = new Date(now.getTime() + 90 * 86400000)
 
   // Unpaid invoices due in horizon
   const pendingInvoices = useMemo(() => {
-    return invoices.filter(inv => inv.status !== 'paid' && Number(inv.amount_due) > 0)
+    return invoices.filter(hasOutstandingBalance)
   }, [invoices])
 
   const bucket30Invoices = pendingInvoices.filter(i => new Date(i.due_date) <= d30)
@@ -130,21 +113,21 @@ export default function CashflowPage({
   const bal60 = bal30 + net60
   const bal90 = bal60 + net90
 
-  const minBalance = Math.min(openingBalance, bal30, bal60, bal90)
+  const minBalance = Math.min(...[openingBalance, bal30, bal60, bal90].slice(0, selectedHorizon / 30 + 1))
   const isHealthy = minBalance > 50000
   const isCaution = minBalance >= 0 && minBalance <= 50000
-  const isCritical = minBalance < 0
 
   const totalProjectedInflows = inflow30 + (selectedHorizon >= 60 ? inflow60 : 0) + (selectedHorizon === 90 ? inflow90 : 0)
   const totalProjectedOutflows = outflow30 + (selectedHorizon >= 60 ? outflow60 : 0) + (selectedHorizon === 90 ? outflow90 : 0)
   const finalBalance = selectedHorizon === 30 ? bal30 : selectedHorizon === 60 ? bal60 : bal90
 
   // Working Capital Liquidity & DSO Analytics
-  const totalInvoicedAllTime = invoices.reduce((s, i) => s + Number(i.total_amount || 0), 0)
-  const totalReceivables = invoices.filter(i => i.status !== 'paid' && i.status !== 'cancelled').reduce((s, i) => s + Number(i.amount_due || 0), 0)
-  const overdueReceivables = invoices.filter(i => i.status === 'overdue').reduce((s, i) => s + Number(i.amount_due || 0), 0)
-  const dsoDays = totalInvoicedAllTime > 0 ? Math.max(1, Math.round((totalReceivables / totalInvoicedAllTime) * 90)) : 0
-  const runwayMonths = monthlyExpenseBurn > 0 ? (openingBalance / monthlyExpenseBurn).toFixed(1) : '∞'
+  const periodStart = new Date(now.getTime() - 89 * 86400000).toISOString().slice(0, 10)
+  const recentSales = invoices.filter(i => i.issue_date >= periodStart && i.issue_date <= today).reduce((s, i) => s + Number(i.total_amount), 0)
+  const totalReceivables = pendingInvoices.reduce((s, i) => s + Number(i.amount_due), 0)
+  const overdueReceivables = pendingInvoices.filter(i => isOverdue(i, today)).reduce((s, i) => s + Number(i.amount_due), 0)
+  const dsoDays = recentSales > 0 ? Math.round(totalReceivables / recentSales * 90) : null
+  const runwayMonths = monthlyExpenseBurn > 0 ? (openingBalance / monthlyExpenseBurn).toFixed(1) : null
   const netWorkingCapital = openingBalance + totalReceivables - (monthlyExpenseBurn * 3)
   const overdueRatio = totalReceivables > 0 ? Math.round((overdueReceivables / totalReceivables) * 100) : 0
 
@@ -248,30 +231,31 @@ export default function CashflowPage({
                 </div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: '#FFF', marginTop: 10 }}>
                   {isHealthy
-                    ? `Projected closing cash balance: ${fmtINR(finalBalance)} (+${fmtINR(finalBalance - openingBalance)} net)`
+                    ? `Projected closing cash balance: ${fmtINR(finalBalance)} (${fmtINR(finalBalance - openingBalance)} net)`
                     : isCaution
                     ? `Caution: Cash dip to ${fmtINR(minBalance)} expected within ${selectedHorizon} days.`
                     : `Alert: Projected working capital shortage of ${fmtINR(Math.abs(minBalance))} within ${selectedHorizon} days!`}
                 </div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,.45)', marginTop: 4 }}>
-                  Assumes {punctualityWeight}% collection realization on pending invoices + ₹{monthlyRecurringInflow.toLocaleString('en-IN')}/mo retainers.
+                  Assumes {punctualityWeight}% of open balances and an estimated {fmtINR(monthlyRecurringInflow)} per 30 days from active recurring templates.
                 </div>
               </div>
 
               {/* Adjust Starting Cash Input */}
               <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 14, padding: '14px 20px', minWidth: 260 }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,.4)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>
-                  Current Bank Cash (₹)
+                  Opening cash assumption (₹)
                 </div>
                 <input
                   type="number"
                   style={{ width: '100%', background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', borderRadius: 8, padding: '6px 10px', color: '#34D399', fontSize: 16, fontWeight: 800, fontFamily: 'inherit', outline: 'none' }}
+                  aria-label="Opening cash assumption in rupees"
                   value={openingBalance}
                   onChange={e => setOpeningBalance(Number(e.target.value) || 0)}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'rgba(255,255,255,.4)', marginTop: 6 }}>
                   <span>Collection Weight:</span>
-                  <strong>{punctualityWeight}%</strong>
+                  <input aria-label="Assumed collection percentage" type="range" min="0" max="100" value={punctualityWeight} onChange={e => setPunctualityWeight(Number(e.target.value))} /><strong>{punctualityWeight}%</strong>
                 </div>
               </div>
             </div>
@@ -280,21 +264,21 @@ export default function CashflowPage({
             <div className="cf-dso-grid">
               <div style={{ background: 'rgba(18,30,22,.6)', border: '1px solid rgba(255,255,255,.07)', borderRadius: 14, padding: '14px 18px' }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,.4)', textTransform: 'uppercase', letterSpacing: '.08em' }}>DSO (Days Sales Outstanding)</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: dsoDays <= 30 ? '#34D399' : dsoDays <= 45 ? '#FBBF24' : '#F87171', marginTop: 4 }}>
-                  {dsoDays} Days
+                <div style={{ fontSize: 22, fontWeight: 900, color: '#34D399', marginTop: 4 }}>
+                  {dsoDays === null ? '—' : dsoDays + ' days'}
                 </div>
-                <div style={{ fontSize: 10, color: dsoDays <= 30 ? '#34D399' : dsoDays <= 45 ? '#FBBF24' : '#F87171', marginTop: 2 }}>
-                  {dsoDays <= 30 ? 'Optimal collection cycle' : dsoDays <= 45 ? 'Standard (Under 45D statutory cap)' : 'High MSME delay risk'}
+                <div style={{ fontSize: 10, color: '#34D399', marginTop: 2 }}>
+                  Based on gross invoices issued in the last 90 days
                 </div>
               </div>
 
               <div style={{ background: 'rgba(18,30,22,.6)', border: '1px solid rgba(255,255,255,.07)', borderRadius: 14, padding: '14px 18px' }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,.4)', textTransform: 'uppercase', letterSpacing: '.08em' }}>Cash Runway Coverage</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: Number(runwayMonths) >= 3 || runwayMonths === '∞' ? '#34D399' : '#F87171', marginTop: 4 }}>
-                  {runwayMonths} {runwayMonths === '∞' ? '' : 'Months'}
+                <div style={{ fontSize: 22, fontWeight: 900, color: runwayMonths === null || Number(runwayMonths) >= 3 ? '#34D399' : '#F87171', marginTop: 4 }}>
+                  {runwayMonths === null ? '—' : runwayMonths + ' months'}
                 </div>
                 <div style={{ fontSize: 10, color: 'rgba(255,255,255,.4)', marginTop: 2 }}>
-                  At current {fmtINR(monthlyExpenseBurn)}/mo burn
+                  {fmtINR(monthlyExpenseBurn)} per 30 days from the last 90 days of expenses
                 </div>
               </div>
 
@@ -452,7 +436,7 @@ export default function CashflowPage({
                 {bucket30Invoices.length > 0 && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,.03)', padding: '10px 14px', borderRadius: 10 }}>
                     <span style={{ fontSize: 12, color: 'rgba(255,255,255,.8)' }}>
-                      <strong>{bucket30Invoices.length} invoice(s)</strong> due in the next 30 days ({fmtINR(invSum30)}). Automated WhatsApp reminders trigger 3 days before due date.
+                      <strong>{bucket30Invoices.length} invoice(s)</strong> overdue or due in the next 30 days ({fmtINR(invSum30)}).
                     </span>
                     <button
                       style={{ padding: '6px 12px', fontSize: 11, fontWeight: 700, borderRadius: 6, border: '1px solid #10B981', background: 'rgba(16,185,129,.15)', color: '#34D399', cursor: 'pointer', fontFamily: 'inherit' }}

@@ -19,6 +19,7 @@ interface Invoice {
   id: string
   invoice_number: string
   status: string
+  applied_credit: number
   total_amount: number
   amount_due: number
   issue_date: string
@@ -108,22 +109,32 @@ export default function TDSPage({
 
   // Compute TDS records per invoice
   const tdsRecords = useMemo(() => {
-    const settlements = new Map(payments.filter(p => p.withheld_amount != null).map(p => [p.invoice_id, p]))
+    const receipts = new Map<string, {cash: number; withheld: number; recorded: boolean; sections: Set<string>}>()
+    for (const payment of payments) {
+      const receipt = receipts.get(payment.invoice_id) || {cash: 0, withheld: 0, recorded: false, sections: new Set<string>()}
+      receipt.cash += Number(payment.amount)
+      if (payment.withheld_amount != null) {
+        receipt.withheld += Number(payment.withheld_amount)
+        receipt.recorded = true
+        if (payment.withheld_section) receipt.sections.add(payment.withheld_section)
+      }
+      receipts.set(payment.invoice_id, receipt)
+    }
     return invoices.filter(inv => !['draft','cancelled'].includes(inv.status)).map(inv => {
-      const settlement = settlements.get(inv.id)
-      const grossAmount = Number(inv.total_amount)
+      const receipt = receipts.get(inv.id)
+      const grossAmount = Math.max(0, Number(inv.total_amount) - Number(inv.applied_credit || 0))
       // Default rate based on amount or default 10% (194J) / 1% (194C)
       const defaultRate = grossAmount >= 30000 ? 10 : 2
       const rate = selectedTdsRates[inv.id] !== undefined ? selectedTdsRates[inv.id] : defaultRate
-      const tdsAmount = settlement ? Number(settlement.withheld_amount) : Math.round((grossAmount * rate) / 100)
-      const netCash = grossAmount - tdsAmount
+      const tdsAmount = receipt?.recorded ? receipt.withheld : Math.round((grossAmount * rate) / 100)
+      const netCash = receipt?.cash || 0
       const fy = getFY(inv.issue_date)
-      const section = settlement ? settlement.withheld_section || 'None' : rate === 1 ? '194C' : '194J'
+      const section = receipt?.recorded ? [...receipt.sections].join(', ') || 'None' : rate === 1 ? '194C' : '194J'
       const status = form16Status[inv.id] || 'pending'
 
       return {
         ...inv,
-        recorded: Boolean(settlement), grossAmount,
+        recorded: Boolean(receipt?.recorded), grossAmount,
         rate,
         tdsAmount,
         netCash,
@@ -138,7 +149,7 @@ export default function TDSPage({
   const filteredRecords = useMemo(() => {
     return tdsRecords.filter(rec => {
       const matchFY = rec.fy === selectedFY || selectedFY === 'All'
-      const matchSection = sectionFilter === 'all' || rec.section === sectionFilter
+      const matchSection = sectionFilter === 'all' || rec.section.split(', ').includes(sectionFilter)
       const clientName = rec.clients?.company_name || rec.clients?.name || ''
       const matchSearch =
         clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -148,12 +159,12 @@ export default function TDSPage({
   }, [tdsRecords, selectedFY, sectionFilter, searchQuery])
 
   // Aggregate Metrics & Audit Reconciliation Split
-  const totalTdsAsset = filteredRecords.reduce((acc, r) => acc + r.tdsAmount, 0)
-  const verifiedTds = filteredRecords.filter(r => r.form16Status === 'verified').reduce((acc, r) => acc + r.tdsAmount, 0)
+  const recorded = filteredRecords.filter(r => r.recorded && r.tdsAmount > 0)
+  const totalTdsAsset = recorded.reduce((acc, r) => acc + r.tdsAmount, 0)
+  const verifiedTds = recorded.filter(r => r.form16Status === 'verified').reduce((acc, r) => acc + r.tdsAmount, 0)
   const pendingTds = totalTdsAsset - verifiedTds
-  const total194J = filteredRecords.filter(r => r.section === '194J').reduce((acc, r) => acc + r.tdsAmount, 0)
-  const total194C = filteredRecords.filter(r => r.section === '194C').reduce((acc, r) => acc + r.tdsAmount, 0)
-  const pendingCertificates = filteredRecords.filter(r => r.form16Status === 'pending').length
+  const estimatedTds = filteredRecords.filter(r => !r.recorded).reduce((acc, r) => acc + r.tdsAmount, 0)
+  const pendingCertificates = recorded.filter(r => r.form16Status === 'pending').length
 
   const handleRateChange = (invId: string, rate: number) => {
     setSelectedTdsRates(prev => ({ ...prev, [invId]: rate }))
@@ -178,7 +189,7 @@ export default function TDSPage({
     }
     const clientName = rec.clients?.company_name || rec.clients?.name || 'Finance Team'
     const msg = encodeURIComponent(
-      `Hi ${clientName},\n\nHope you are doing well. This is a request regarding TDS Form 16A certificate for Invoice ${rec.invoice_number} (TDS Deducted: ${fmtINR(rec.tdsAmount)} under Section ${rec.section}).\n\nKindly share the Form 16A for ${rec.fy} at your earliest convenience for our Income Tax filing and 26AS reconciliation.\n\nThank you,\n${userName}`
+      `Hi ${clientName},\n\nHope you are doing well. This is a request regarding TDS Form 16A certificate for Invoice ${rec.invoice_number} (${rec.recorded ? 'Recorded deduction' : 'Estimated withholding'} of ${fmtINR(rec.tdsAmount)} under Section ${rec.section}).\n\nKindly share the Form 16A for ${rec.fy} at your earliest convenience for our Income Tax filing and 26AS reconciliation.\n\nThank you,\n${userName}`
     )
     window.open(`https://wa.me/${phone}?text=${msg}`, '_blank')
   }
@@ -195,13 +206,14 @@ export default function TDSPage({
 
   // CSV Export for CA
   const handleExportCSV = () => {
-    const headers = 'Financial Year,Invoice No,Date,Client Name,PAN,Gross Amount (INR),TDS Section,Estimated Rate (%),Amount Source,TDS Deducted (INR),Net Cash Received (INR),Form 16A Status'
+    const headers = 'Financial Year,Invoice No,Date,Client Name,PAN,Applied Credit (INR),Invoice After Credits (INR),TDS Section,Estimated Rate (%),Amount Source,TDS Deducted (INR),Cash Received (INR),Form 16A Status'
     const rows = filteredRecords.map(r => [
       sanitizeCsv(r.fy),
       sanitizeCsv(r.invoice_number),
       sanitizeCsv(r.issue_date),
       sanitizeCsv(r.clients?.company_name || r.clients?.name || 'Client'),
       sanitizeCsv(r.clients?.pan_number || '—'),
+      r.applied_credit,
       r.grossAmount,
       sanitizeCsv(`Section ${r.section}`),
       r.recorded ? '' : `${r.rate}%`,
@@ -293,7 +305,7 @@ export default function TDSPage({
             {/* Metric Overview Cards */}
             <div className="tds-grid">
               <div className="tds-card ws-stat" style={{ border: '1px solid rgba(16,185,129,.3)', background: 'linear-gradient(135deg,rgba(16,185,129,.08),rgba(18,30,22,.8))' }}>
-                <div className="tds-card-lbl" style={{ color: '#34D399' }}>Estimated TDS Withheld</div>
+                <div className="tds-card-lbl" style={{ color: '#34D399' }}>Recorded TDS withheld</div>
                 <div className="tds-card-val" style={{ color: '#34D399' }}>{fmtINR(totalTdsAsset)}</div>
                 <div className="tds-card-sub">{fmtINR(verifiedTds)} verified via Form 16A / 26AS</div>
               </div>
@@ -311,9 +323,9 @@ export default function TDSPage({
               </div>
 
               <div className="tds-card ws-stat">
-                <div className="tds-card-lbl">194J / 194C Splits</div>
-                <div className="tds-card-val" style={{ fontSize: 20 }}>{fmtINR(total194J)} / {fmtINR(total194C)}</div>
-                <div className="tds-card-sub">Prof (10%/2%) & Contractor (1%)</div>
+                <div className="tds-card-lbl">Estimated withholding</div>
+                <div className="tds-card-val" style={{ fontSize: 20 }}>{fmtINR(estimatedTds)}</div>
+                <div className="tds-card-sub">Invoices without a recorded deduction</div>
               </div>
             </div>
 
@@ -365,10 +377,10 @@ export default function TDSPage({
                   <tr>
                     <th className="tds-th">Invoice & Date</th>
                     <th className="tds-th">Client / Enterprise</th>
-                    <th className="tds-th r">Gross Value</th>
+                    <th className="tds-th r">Invoice after credits</th>
                     <th className="tds-th">TDS Section & Rate</th>
                     <th className="tds-th r">TDS Deducted</th>
-                    <th className="tds-th r">Net Received</th>
+                    <th className="tds-th r">Cash received</th>
                     <th className="tds-th">Form 16A Status</th>
                     <th className="tds-th r">Action</th>
                   </tr>
@@ -417,7 +429,7 @@ export default function TDSPage({
                         </td>
 
                         <td className="tds-td r" style={{ fontWeight: 800, color: '#FBBF24' }}>
-                          {fmtINR(rec.tdsAmount)}
+                          {fmtINR(rec.tdsAmount)}{!rec.recorded && <small> · estimate</small>}
                         </td>
 
                         <td className="tds-td r" style={{ fontWeight: 600, color: '#34D399' }}>

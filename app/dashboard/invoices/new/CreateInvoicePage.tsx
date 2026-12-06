@@ -50,6 +50,7 @@ interface Props {
   businessName: string; senderGst: string; senderAddress: string
   previewInvoiceNumber: string; preselectedClientId: string
   clients: Client[]; contracts: Contract[]; userId: string
+  proposalId?: string
   duplicateData?: DuplicateData | null
   initialDocType?: 'tax_invoice' | 'proforma' | 'credit_note'
   initialOriginalInvRef?: string
@@ -71,8 +72,8 @@ function addDays(d: string, n: number) {
 
 function getSupabase() {
   return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 }
 
@@ -85,7 +86,7 @@ function clientColor(name: string) {
 
 export default function CreateInvoicePage({
   userName, userEmail, previewInvoiceNumber, preselectedClientId,
-  clients, contracts, userId, duplicateData,
+  clients, contracts, userId, duplicateData, proposalId,
   initialDocType = 'tax_invoice', initialOriginalInvRef = '',
 }: Props) {
   const router = useRouter()
@@ -115,7 +116,7 @@ export default function CreateInvoicePage({
   const busy = useRef(false)
   const [issueError, setIssueError] = useState('')
   const [pending, setPending] = useState<Submission | null>(null)
-  const storageKey = 'settlr:pending-invoice:' + userId
+  const storageKey = 'settlr:pending-invoice:' + userId + (proposalId ? ':proposal:' + proposalId : '')
   useEffect(() => {
     try {
       const cached = sessionStorage.getItem(storageKey)
@@ -218,7 +219,12 @@ export default function CreateInvoicePage({
     try { sessionStorage.setItem(storageKey, JSON.stringify(request)) } catch {}
     request.p_details.status === 'draft' ? setSaving(true) : setSending(true)
     try {
-      const { data, error, status } = await getSupabase().rpc('issue_invoice', request)
+      const db = getSupabase()
+      const { data, error, status } = proposalId
+        ? await db.rpc('convert_proposal_invoice', {
+            p_proposal: proposalId, p_details: request.p_details, p_items: request.p_items,
+          })
+        : await db.rpc('issue_invoice', request)
       if (error) {
         if (status >= 400 && status < 500 && status !== 408) {
           setPending(null)
@@ -250,12 +256,17 @@ export default function CreateInvoicePage({
     }
     if (!issueDate || !dueDate || dueDate < issueDate) { setOpenSec('details'); setIssueError('Choose a due date on or after the issue date.'); return }
     if (!(total > 0) || discVal < 0 || discAmt > subtotal) { setOpenSec('gst'); setIssueError('Check the discount and enter a positive invoice total.'); return }
+    if (docType === 'credit_note' && !originalInvRef.trim()) {
+      setOpenSec('details')
+      setIssueError('Enter the original invoice number for this credit note.')
+      return
+    }
     const notes = docType === 'credit_note' && originalInvRef
       ? `[Credit Note for Invoice #${originalInvRef} | Reason: ${creditNoteReason}]\n${clientNotes}`.trim() : clientNotes
     void submit({
       p_request: crypto.randomUUID(), p_items: items,
       p_details: {
-        kind: docType, status, client_id: clientId, contract_id: contractId || null,
+        kind: docType, original_number: docType === 'credit_note' ? originalInvRef.trim() : null, status, client_id: clientId, contract_id: contractId || null,
         issue_date: issueDate, due_date: dueDate, payment_terms: paymentTerms,
         late_fee_terms: lateFeeTerms || null, notes: notes || null,
         discount_pct: discType === 'pct' ? discVal : 0, discount_amount: discAmt,
@@ -486,14 +497,14 @@ export default function CreateInvoicePage({
             </div>
             <div className="tp-r">
               <button className="b-ghost" onClick={() => router.push('/dashboard/invoices')}>Cancel</button>
-              <button className="b-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending}>
+              {!proposalId && <button className="b-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending}>
                 {saving && <Spinner/>}
                 {saving ? 'Saving…' : 'Save draft'}
-              </button>
+              </button>}
               <button className="b-send" onClick={() => saveInvoice('sent')} disabled={!!pending||saved||saving||sending}>
                 {sending ? <Spinner/>
                   : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>}
-                {sending ? 'Issuing…' : 'Issue invoice'}
+                {sending ? 'Issuing…' : docType === 'credit_note' ? 'Apply credit note' : 'Issue invoice'}
               </button>
             </div>
           </div>
@@ -543,7 +554,7 @@ export default function CreateInvoicePage({
                             <div className="chip-nm">{selClient.name}</div>
                             <div className="chip-sub">{selClient.company_name || selClient.whatsapp || selClient.email || 'No contact info'}</div>
                           </div>
-                          <button className="chip-chg" onClick={() => { setClientId(''); setContractId('') }}>Change</button>
+                          <button hidden={!!proposalId && !!preselectedClientId} className="chip-chg" onClick={() => { setClientId(''); setContractId('') }}>Change</button>
                         </div>
                         {clientCts.length > 0 && (
                           <div style={{marginTop:12}}>
@@ -630,7 +641,7 @@ export default function CreateInvoicePage({
                           { id: 'tax_invoice', label: 'Tax Invoice', desc: 'Standard GST' },
                           { id: 'proforma',    label: 'Proforma Bill', desc: '0 GST Liability' },
                           { id: 'credit_note', label: 'GST Credit Note', desc: 'Sec 34 CGST' },
-                        ] as const).map(dt => (
+                        ] as const).filter(dt => !proposalId || dt.id === 'tax_invoice').map(dt => (
                           <button
                             key={dt.id}
                             type="button"
@@ -642,6 +653,7 @@ export default function CreateInvoicePage({
                               cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
                             }}
                             onClick={() => {
+                              if (docType === dt.id) return
                               setDocType(dt.id)
                               if (dt.id === 'proforma') {
                                 setInvNum(`PI-${previewInvoiceNumber.replace(/^[A-Z]+-/, '')}`)
@@ -665,8 +677,8 @@ export default function CreateInvoicePage({
                     {docType === 'credit_note' && (
                       <div className="g2" style={{ marginBottom: 14, background: 'rgba(239,68,68,.05)', border: '1px solid rgba(239,68,68,.2)', borderRadius: 10, padding: 12 }}>
                         <div>
-                          <div className="lb">Original Invoice No.</div>
-                          <input className="in" value={originalInvRef} onChange={e => setOriginalInvRef(e.target.value)} placeholder="e.g. INV-001"/>
+                          <label className="lb" htmlFor="original-invoice">Original invoice number</label>
+                          <input id="original-invoice" className="in" value={originalInvRef} onChange={e => setOriginalInvRef(e.target.value)} placeholder="e.g. INV-001"/>
                         </div>
                         <div>
                           <div className="lb">Reason for Credit Note</div>
@@ -832,7 +844,7 @@ export default function CreateInvoicePage({
             {/* RIGHT PANEL */}
             <div className="rp">
               <div className="rp-hdr">
-                <div className="rp-ey">Invoice preview</div>
+                <div className="rp-ey">{docType === 'credit_note' ? 'Credit note preview' : docType === 'proforma' ? 'Proforma preview' : 'Invoice preview'}</div>
                 <div className="rp-num">{invNum}</div>
                 <div className="rp-date">
                   Issue: {new Date(issueDate).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
@@ -878,16 +890,20 @@ export default function CreateInvoicePage({
                 <button className="act-send" onClick={() => saveInvoice('sent')} disabled={!!pending||saved||saving||sending||!clientId||total<=0}>
                   {sending ? <Spinner/>
                     : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>}
-                  {sending ? 'Issuing…' : 'Issue invoice'}
+                  {sending ? 'Issuing…' : docType === 'credit_note' ? 'Apply credit note' : 'Issue invoice'}
                 </button>
-                <button className="act-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending||!clientId||total<=0}>
+                {!proposalId && <button className="act-draft" onClick={() => saveInvoice('draft')} disabled={!!pending||saved||saving||sending||!clientId||total<=0}>
                   {saving ? 'Saving…' : 'Save as draft'}
-                </button>
+                </button>}
               </div>
 
               <div className="rp-tip">
                 <div className="rp-tip-t">What happens next</div>
-                <div className="rp-tip-s">Once issued, open the invoice to share it with your client. Follow-ups are scheduled for 7, 14 and 30 days after the due date.</div>
+                <div className="rp-tip-s">{docType === 'credit_note'
+                  ? 'Applying this credit reduces the balance on the original invoice. Saving a draft leaves the balance unchanged.'
+                  : docType === 'proforma'
+                  ? 'Share the estimate with your client. Convert it to a tax invoice when you are ready to collect payment.'
+                  : 'Once issued, open the invoice to share it with your client. Follow-ups are scheduled for 7, 14 and 30 days after the due date.'}</div>
               </div>
             </div>
           </div>

@@ -25,6 +25,8 @@ interface InvoiceItem {
 
 interface Invoice {
   id: string
+  isCredit: boolean
+  originalInvoiceId: string | null
   invoice_number: string
   status: string
   total_amount: number
@@ -118,15 +120,11 @@ export default function GstPageClient({
       totalTurnover += total
       totalTaxableValue += subtotal
 
-      const isInterstate = inv.clients?.state && !inv.clients.state.toLowerCase().includes('telangana') && !inv.clients.state.toLowerCase().includes('ap')
+      totalCgst += Number(inv.cgst_amount || 0)
+      totalSgst += Number(inv.sgst_amount || 0)
+      totalIgst += Number(inv.igst_amount || 0)
 
-      if (isInterstate) {
-        totalIgst += tax
-      } else {
-        totalCgst += tax / 2
-        totalSgst += tax / 2
-      }
-
+      if (inv.isCredit) return
       if (inv.clients?.gstin) {
         b2bCount++
       } else {
@@ -145,7 +143,8 @@ export default function GstPageClient({
       totalGstLiability,
       b2bCount,
       b2cCount,
-      totalInvoices: filteredInvoices.length,
+      totalInvoices: b2bCount + b2cCount,
+      creditCount: filteredInvoices.length - b2bCount - b2cCount,
     }
   }, [filteredInvoices])
 
@@ -155,12 +154,13 @@ export default function GstPageClient({
 
     filteredInvoices.forEach(inv => {
       const items = inv.invoice_items || []
-      const rate = Number(inv.tax_rate || 18)
+      const lineTotal = items.reduce((sum, item) => sum + item.amount, 0)
 
       items.forEach(item => {
-        const code = item.hsn_sac || '998311' // default IT/software services HSN
-        const amt = Number(item.amount || (item.quantity * item.unit_price))
-        const tax = (amt * rate) / 100
+        const code = item.hsn_sac || 'Unspecified'
+        const share = lineTotal ? item.amount / lineTotal : 0
+        const amt = inv.subtotal * share
+        const tax = inv.tax_amount * share
 
         if (!map[code]) {
           map[code] = {
@@ -180,19 +180,6 @@ export default function GstPageClient({
     return Object.values(map)
   }, [filteredInvoices])
 
-  // Helper to derive 2-digit Place of Supply (POS) from GSTIN or state
-  const getPosCode = (clientGstin: string | null | undefined, clientState: string | null | undefined): string => {
-    if (clientGstin && clientGstin.trim().length >= 2) {
-      const prefix = clientGstin.trim().slice(0, 2)
-      if (/^\d{2}$/.test(prefix)) return prefix
-    }
-    if (profile.gstin && profile.gstin.trim().length >= 2) {
-      const prefix = profile.gstin.trim().slice(0, 2)
-      if (/^\d{2}$/.test(prefix)) return prefix
-    }
-    return '36' // Default Telangana
-  }
-
   // Neutralize CSV spreadsheet formula injection and quote properly
   const sanitizeCsvCell = (val: any): string => {
     if (val === null || val === undefined) return '""'
@@ -205,79 +192,32 @@ export default function GstPageClient({
     return `"${str.replace(/"/g, '""')}"`
   }
 
-  // Export GSTR-1 JSON (GST Portal format)
-  const handleExportGstr1Json = () => {
-    if (!profile.gstin) {
-      alert('Your Business GSTIN is required to generate a valid GSTR-1 filing export. Please configure your GSTIN in Settings.')
-      return
-    }
-
-    const fpMonth = String(new Date().getMonth() + 1).padStart(2, '0')
-    const fpYear = new Date().getFullYear()
-
-    const gstr1Payload = {
+  const handleExportReview = () => {
+    const review = {
       gstin: profile.gstin,
-      fp: `${fpMonth}${fpYear}`,
-      gt: taxMetrics.totalTurnover,
-      cur_gt: taxMetrics.totalTurnover,
-      b2b: filteredInvoices
-        .filter(inv => inv.clients?.gstin)
-        .map(inv => {
-          const invTax = Number(inv.tax_amount || 0)
-          const isInterstate = inv.clients?.state && !inv.clients.state.toLowerCase().includes('telangana') && !inv.clients.state.toLowerCase().includes('ap')
-          const camt = Number(inv.cgst_amount ?? (isInterstate ? 0 : invTax / 2))
-          const samt = Number(inv.sgst_amount ?? (isInterstate ? 0 : invTax / 2))
-          const iamt = Number(inv.igst_amount ?? (isInterstate ? invTax : 0))
-          const pos = getPosCode(inv.clients?.gstin, inv.clients?.state)
-
-          return {
-            ctin: inv.clients?.gstin,
-            inv: [
-              {
-                inum: inv.invoice_number,
-                idt: inv.issue_date,
-                val: inv.total_amount,
-                pos,
-                rchrg: 'N',
-                inv_typ: 'R',
-                itms: [
-                  {
-                    num: 1,
-                    itm_det: {
-                      txval: inv.subtotal || (inv.total_amount - invTax),
-                      rt: inv.tax_rate || 18,
-                      camt,
-                      samt,
-                      iamt,
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        }),
-      b2cs: filteredInvoices
-        .filter(inv => !inv.clients?.gstin)
-        .map(inv => {
-          const invTax = Number(inv.tax_amount || 0)
-          const isInterstate = inv.clients?.state && !inv.clients.state.toLowerCase().includes('telangana') && !inv.clients.state.toLowerCase().includes('ap')
-          const pos = getPosCode(null, inv.clients?.state)
-          return {
-            sply_ty: isInterstate ? 'INTER' : 'INTRA',
-            pos,
-            typ: 'OE',
-            rt: inv.tax_rate || 18,
-            txval: inv.subtotal || (inv.total_amount - invTax),
-            iamt: isInterstate ? invTax : 0,
-            csamt: 0
-          }
-        })
+      period,
+      exported_at: new Date().toISOString(),
+      totals: taxMetrics,
+      documents: filteredInvoices.map(inv => ({
+        type: inv.isCredit ? 'credit_note' : 'tax_invoice',
+        number: inv.invoice_number,
+        original_invoice_id: inv.originalInvoiceId,
+        date: inv.issue_date,
+        client: inv.clients?.name,
+        client_gstin: inv.clients?.gstin,
+        client_state: inv.clients?.state,
+        taxable_value: inv.subtotal,
+        cgst: inv.cgst_amount,
+        sgst: inv.sgst_amount,
+        igst: inv.igst_amount,
+        total: inv.total_amount,
+      })),
     }
 
-    const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(gstr1Payload, null, 2))}`
+    const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(review, null, 2))}`
     const downloadAnchor = document.createElement('a')
     downloadAnchor.setAttribute('href', jsonString)
-    downloadAnchor.setAttribute('download', `GSTR1_${profile.gstin}_${fpMonth}${fpYear}.json`)
+    downloadAnchor.setAttribute('download', `GST_Review_${period}.json`)
     document.body.appendChild(downloadAnchor)
     downloadAnchor.click()
     downloadAnchor.remove()
@@ -285,25 +225,21 @@ export default function GstPageClient({
 
   // Export CA Summary CSV
   const handleExportCaCsv = () => {
-    let csv = 'Invoice Number,Issue Date,Client Name,Client GSTIN,State,Taxable Value (INR),CGST (9%),SGST (9%),IGST (18%),Total Invoice Value (INR),Status\n'
+    let csv = 'Document Number,Document Type,Original Invoice ID,Issue Date,Client Name,Client GSTIN,State,Taxable Value (INR),CGST (INR),SGST (INR),IGST (INR),Total Value (INR),Status\n'
 
     filteredInvoices.forEach(inv => {
-      const isInterstate = inv.clients?.state && !inv.clients.state.toLowerCase().includes('telangana') && !inv.clients.state.toLowerCase().includes('ap')
-      const tax = Number(inv.tax_amount || 0)
-      const cgst = Number(inv.cgst_amount ?? (isInterstate ? 0 : tax / 2))
-      const sgst = Number(inv.sgst_amount ?? (isInterstate ? 0 : tax / 2))
-      const igst = Number(inv.igst_amount ?? (isInterstate ? tax : 0))
-
       const cells = [
         sanitizeCsvCell(inv.invoice_number),
+        inv.isCredit ? 'Credit note' : 'Invoice',
+        sanitizeCsvCell(inv.originalInvoiceId),
         sanitizeCsvCell(inv.issue_date),
         sanitizeCsvCell(inv.clients?.name || 'Client'),
         sanitizeCsvCell(inv.clients?.gstin || 'B2C (Unregistered)'),
-        sanitizeCsvCell(inv.clients?.state || 'Telangana'),
+        sanitizeCsvCell(inv.clients?.state),
         Number(inv.subtotal || 0).toFixed(2),
-        cgst.toFixed(2),
-        sgst.toFixed(2),
-        igst.toFixed(2),
+        Number(inv.cgst_amount).toFixed(2),
+        Number(inv.sgst_amount).toFixed(2),
+        Number(inv.igst_amount).toFixed(2),
         Number(inv.total_amount || 0).toFixed(2),
         sanitizeCsvCell(inv.status.toUpperCase()),
       ]
@@ -458,7 +394,7 @@ export default function GstPageClient({
           <div className="gst-top ws-header">
             <div>
               <div role="heading" aria-level={1} className="gst-top-title ws-title">GST Filing & Tax Hub</div>
-              <div className="gst-top-sub">Auto-computed GSTR-1, GSTR-3B liability, JSON export & GST Portal payment guide</div>
+              <div className="gst-top-sub">Invoice tax totals, credit adjustments and exports for review</div>
             </div>
 
             <div className="gst-actions">
@@ -466,9 +402,9 @@ export default function GstPageClient({
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><path d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 Export CA Summary (CSV)
               </button>
-              <button className="gst-btn-primary" onClick={handleExportGstr1Json}>
+              <button className="gst-btn-primary" onClick={handleExportReview}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                Download GSTR-1 JSON
+                Export review JSON
               </button>
             </div>
           </div>
@@ -483,7 +419,7 @@ export default function GstPageClient({
               </div>
 
               <div style={{ fontSize: 11, color: 'rgba(26,20,13,.45)' }}>
-                GSTIN: <strong style={{ color: '#1B5E3B' }}>{profile.gstin || '36ABCDE1234F1Z5 (Sample)'}</strong>
+                GSTIN: <strong style={{ color: '#1B5E3B' }}>{profile.gstin || 'Not configured'}</strong>
               </div>
             </div>
 
@@ -492,13 +428,13 @@ export default function GstPageClient({
               <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">Total Sales Turnover</div>
                 <div className="gst-stat-val">{fmtINR(taxMetrics.totalTurnover)}</div>
-                <div className="gst-stat-sub">From {taxMetrics.totalInvoices} sales invoices</div>
+                <div className="gst-stat-sub">{taxMetrics.totalInvoices} invoices · {taxMetrics.creditCount} applied credit notes</div>
               </div>
 
               <div className="gst-stat-card ws-stat">
                 <div className="gst-stat-label">Net Taxable Value</div>
                 <div className="gst-stat-val">{fmtINR(taxMetrics.totalTaxableValue)}</div>
-                <div className="gst-stat-sub">Excludes 18% GST</div>
+                <div className="gst-stat-sub">Excludes GST</div>
               </div>
 
               <div className="gst-stat-card ws-stat">
@@ -517,14 +453,14 @@ export default function GstPageClient({
             {/* Banner */}
             <div className="gst-banner">
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#1B5E3B' }}>Ready to File GSTR-1 for {period === 'current_month' ? 'This Month' : 'Selected Period'}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#1B5E3B' }}>Review GST records for {period === 'current_month' ? 'This Month' : 'Selected Period'}</div>
                 <div style={{ fontSize: 11, color: 'rgba(26,20,13,.5)', marginTop: 2 }}>
-                  Download GSTR-1 JSON payload and import it directly into the official GST Portal offline tool.
+                  Review sales and credit adjustments with your accountant before filing.
                 </div>
               </div>
-              <button className="gst-btn-primary" onClick={handleExportGstr1Json}>
+              <button className="gst-btn-primary" onClick={handleExportReview}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                Download GSTR-1 JSON
+                Export review JSON
               </button>
             </div>
 
@@ -552,22 +488,22 @@ export default function GstPageClient({
               {/* TAB 1: SUMMARY */}
               {activeTab === 'summary' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#1A140D' }}>GSTR-3B Tax Computation Breakdown</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#1A140D' }}>Invoice tax breakdown</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                     <div style={{ background: 'white', border: '1px solid rgba(26,20,13,.08)', borderRadius: 10, padding: 14 }}>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>Central Tax (CGST 9%)</div>
+                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>Central Tax (CGST)</div>
                       <div style={{ fontSize: 20, fontWeight: 700, color: '#1A140D', marginTop: 4 }}>{fmtINR(taxMetrics.totalCgst)}</div>
-                      <div style={{ fontSize: 10, color: 'rgba(26,20,13,.4)', marginTop: 2 }}>Intra-state sales within Telangana/AP</div>
+                      <div style={{ fontSize: 10, color: 'rgba(26,20,13,.4)', marginTop: 2 }}>Intra-state sales</div>
                     </div>
 
                     <div style={{ background: 'white', border: '1px solid rgba(26,20,13,.08)', borderRadius: 10, padding: 14 }}>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>State Tax (SGST 9%)</div>
+                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>State Tax (SGST)</div>
                       <div style={{ fontSize: 20, fontWeight: 700, color: '#1A140D', marginTop: 4 }}>{fmtINR(taxMetrics.totalSgst)}</div>
-                      <div style={{ fontSize: 10, color: 'rgba(26,20,13,.4)', marginTop: 2 }}>Intra-state sales within Telangana/AP</div>
+                      <div style={{ fontSize: 10, color: 'rgba(26,20,13,.4)', marginTop: 2 }}>Intra-state sales</div>
                     </div>
 
                     <div style={{ background: 'white', border: '1px solid rgba(26,20,13,.08)', borderRadius: 10, padding: 14 }}>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>Integrated Tax (IGST 18%)</div>
+                      <div style={{ fontSize: 10, fontWeight: 600, color: 'rgba(26,20,13,.4)', textTransform: 'uppercase' }}>Integrated Tax (IGST)</div>
                       <div style={{ fontSize: 20, fontWeight: 700, color: '#185FA5', marginTop: 4 }}>{fmtINR(taxMetrics.totalIgst)}</div>
                       <div style={{ fontSize: 10, color: 'rgba(26,20,13,.4)', marginTop: 2 }}>Inter-state sales across India</div>
                     </div>
@@ -593,7 +529,7 @@ export default function GstPageClient({
                     <tbody>
                       {filteredInvoices.map(inv => (
                         <tr key={inv.id} className="gst-tr">
-                          <td className="gst-td" style={{ fontWeight: 600, color: '#1B5E3B' }}>{inv.invoice_number}</td>
+                          <td className="gst-td" style={{ fontWeight: 600, color: '#1B5E3B' }}>{inv.invoice_number}{inv.isCredit && <small> · Credit note</small>}</td>
                           <td className="gst-td">{fmtDate(inv.issue_date)}</td>
                           <td className="gst-td" style={{ fontWeight: 600 }}>{inv.clients?.name || 'Client'}</td>
                           <td className="gst-td">
@@ -625,7 +561,7 @@ export default function GstPageClient({
                         <th className="gst-th">Description</th>
                         <th className="gst-th">Total Qty</th>
                         <th className="gst-th">Taxable Amount</th>
-                        <th className="gst-th" style={{ textAlign: 'right' }}>Total Tax (18%)</th>
+                        <th className="gst-th" style={{ textAlign: 'right' }}>Total Tax</th>
                       </tr>
                     </thead>
                     <tbody>

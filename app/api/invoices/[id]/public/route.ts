@@ -26,76 +26,15 @@ export async function GET(
 
   const cleanId = id.trim()
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xkeyonsreywpzigqmnuk.supabase.co'
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrZXlvbnNyZXl3cHppZ3FtbnVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNjE4MjIsImV4cCI6MjA5MjYzNzgyMn0.OL1BzqSkq23ErNwAG1s4DNJFDOVUSfrEarYBfJlsUDM'
-  const supabase = createClient(supabaseUrl, supabaseKey)
-
-  const tokenParam = request.nextUrl.searchParams.get('token')
-  const secretToken = (tokenParam || cleanId).trim()
-
-  // 1. Try secure RPC function (which validates strictly by payment_token)
-  try {
-    const { data: rpcData, error: rpcError } = await supabase.rpc('get_public_invoice_by_token', { p_token: secretToken })
-    if (!rpcError && rpcData && typeof rpcData === 'object' && rpcData.invoice) {
-      return NextResponse.json(rpcData)
-    }
-  } catch {
-    // If RPC is not created yet in the database, fall through to direct service-level query
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !publicKey) {
+    return NextResponse.json({ error: 'Invoice service unavailable' }, { status: 503 })
   }
-
-  // 2. Direct query fallback: strictly require payment_token match
-  // We NEVER look up by bare invoice UUID id without proving possession of the secret payment_token
-  const { data: invoice, error } = await supabase
-    .from('invoices')
-    .select(`
-      id, invoice_number, status, total_amount, amount_due,
-      discount_amount, cgst_pct, sgst_pct, igst_pct,
-      issue_date, due_date, paid_at, payment_terms, late_fee_terms, notes,
-      user_id, payment_token
-    `)
-    .eq('payment_token', secretToken)
-    .single()
-
-  if (error || !invoice) {
-    return NextResponse.json({ error: 'Invoice not found or link has expired' }, { status: 404 })
-  }
-
-  const { data: items } = await supabase
-    .from('invoice_items')
-    .select('id, description, quantity, unit, unit_price, sort_order')
-    .eq('invoice_id', invoice.id)
-    .order('sort_order')
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, business_name, gst_number, address, city, state, phone, upi_id, bank_name, bank_account, bank_ifsc, msme_udyam_number')
-    .eq('id', invoice.user_id)
-    .single()
-
-  // Get client via the invoice's client relationship
-  const { data: invWithClient } = await supabase
-    .from('invoices')
-    .select('clients ( name, company_name, email, gst_number, city, state, address )')
-    .eq('id', invoice.id)
-    .single()
-
-  const rawClient = (invWithClient as any)?.clients
-  const clientData = Array.isArray(rawClient) ? (rawClient[0] || null) : (rawClient || null)
-
-  return NextResponse.json({
-    invoice,
-    items: items || [],
-    sender: {
-      name: profile?.business_name || profile?.full_name || 'Business',
-      gst: profile?.gst_number || '',
-      address: [profile?.address, profile?.city, profile?.state].filter(Boolean).join(', '),
-      phone: profile?.phone || '',
-      upiId: profile?.upi_id || '',
-      bankName: profile?.bank_name || '',
-      bankAccount: profile?.bank_account || '',
-      bankIfsc: profile?.bank_ifsc || '',
-      msmeUdyam: profile?.msme_udyam_number || '',
-    },
-    client: clientData,
-  })
+  const supabase = createClient(supabaseUrl, publicKey)
+  const token = (request.nextUrl.searchParams.get('token') || cleanId).trim()
+  const { data, error } = await supabase.rpc('get_public_invoice_by_token', { p_token: token })
+  if (error) return NextResponse.json({ error: 'Could not load invoice' }, { status: 503 })
+  if (!data?.invoice) return NextResponse.json({ error: 'Invoice not found or link has expired' }, { status: 404 })
+  return NextResponse.json(data)
 }
