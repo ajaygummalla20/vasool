@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
+import { readAllRows } from '@/app/lib/read-all-rows'
+import { indiaDate } from '@/app/lib/invoice-status'
 import CashflowPage from './CashflowPage'
 
 export default async function CashflowRoute() {
@@ -7,58 +9,18 @@ export default async function CashflowRoute() {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, business_name')
-    .eq('id', user.id)
-    .single()
-
-  // Fetch all invoices
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select(`
-      id, invoice_number, status, total_amount, amount_due, issue_date, due_date, paid_at,
-      clients ( id, name, company_name )
-    `)
-    .eq('user_id', user.id)
-    .order('due_date', { ascending: true })
-
-  // Fetch recurring templates
-  let recurring: any[] = []
-  try {
-    const { data } = await supabase
-      .from('recurring_templates')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-    recurring = data || []
-  } catch {
-    recurring = []
-  }
-
-  // Fetch expenses
-  let expenses: any[] = []
-  try {
-    const { data } = await supabase
-      .from('expenses')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('expense_date', { ascending: false })
-    expenses = data || []
-  } catch {
-    expenses = []
-  }
-
-  const userName = profile?.business_name || profile?.full_name || user.email?.split('@')[0] || ''
-
-  return (
-    <CashflowPage
-      invoices={(invoices as any) || []}
-      recurring={recurring}
-      expenses={expenses}
-      userName={userName}
-      userEmail={user.email || ''}
-      userId={user.id}
-    />
-  )
+  const today = indiaDate()
+  const start = new Date(today)
+  start.setUTCDate(start.getUTCDate() - 89)
+  const [{ data: profile }, invoices, recurring, expenses] = await Promise.all([
+    supabase.from('profiles').select('full_name, business_name').eq('id', user.id).single(),
+    readAllRows(() => supabase.from('invoices').select('id, status, document_kind, total_amount, amount_due, issue_date, due_date')
+      .eq('user_id', user.id).eq('document_kind', 'tax_invoice').not('status', 'in', '(draft,cancelled)')),
+    readAllRows(() => supabase.from('recurring_templates').select('id, amount, frequency')
+      .eq('user_id', user.id).eq('is_active', true)),
+    readAllRows(() => supabase.from('expenses').select('id, amount').eq('user_id', user.id)
+      .gte('expense_date', start.toISOString().slice(0, 10)).lte('expense_date', today)),
+  ])
+  return <CashflowPage invoices={invoices} recurring={recurring} expenses={expenses} today={today}
+    userName={profile?.business_name || profile?.full_name || user.email?.split('@')[0] || ''} userEmail={user.email || ''} />
 }

@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { hasOutstandingBalance } from '@/app/lib/invoice-status'
 import Sidebar from '@/components/Sidebar'
 
 // ── Types ──────────────────────────────────────────────────────
@@ -15,6 +16,7 @@ interface ClientInfo {
 
 interface InvoiceInfo {
   id: string
+  document_kind: string
   invoice_number: string
   total_amount: number
   amount_due: number
@@ -41,13 +43,13 @@ interface Props {
   reminders: Reminder[]
   userName: string
   userEmail: string
-  businessName: string
+  collectedAfterFollowUp: number
 }
 
 // ── Helpers ────────────────────────────────────────────────────
 function fmtINR(n: number) {
   return new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', maximumFractionDigits: 0,
+    style: 'currency', currency: 'INR', maximumFractionDigits: 2,
   }).format(n)
 }
 
@@ -76,7 +78,7 @@ export default function RemindersLogPageClient({
   reminders,
   userName,
   userEmail,
-  businessName,
+  collectedAfterFollowUp,
 }: Props) {
   const router = useRouter()
   const [filter, setFilter] = useState<'all' | 'sent' | 'scheduled' | 'skipped' | 'failed' | 'opened' | 'delivered'>('all')
@@ -103,14 +105,9 @@ export default function RemindersLogPageClient({
   }, [reminders, filter, search])
 
   // Metrics
-  const totalSent = reminders.filter(r => r.status === 'sent').length
+  const totalSent = reminders.filter(r => ['sent', 'delivered'].includes(r.status)).length
   const totalScheduled = reminders.filter(r => r.status === 'scheduled').length
   const totalSkipped = reminders.filter(r => r.status === 'skipped').length
-  const totalAmountRecovered = reminders
-    .filter(r => r.status === 'sent' && r.invoices?.status === 'paid')
-    .reduce((acc, r) => acc + Number(r.invoices?.total_amount || 0), 0)
-
-  // Generate WhatsApp pre-filled text link
   return (
     <>
       <style>{`
@@ -195,7 +192,7 @@ export default function RemindersLogPageClient({
           <div className="rl-top ws-header">
             <div>
               <div role="heading" aria-level={1} className="rl-top-title ws-title">Reminder history</div>
-              <div className="rl-top-sub">Full audit trail of automated & manual WhatsApp payment follow-ups</div>
+              <div className="rl-top-sub">Recorded delivery events and WhatsApp follow-up attempts</div>
             </div>
           </div>
 
@@ -215,8 +212,8 @@ export default function RemindersLogPageClient({
                 <div className="rl-stat-val" style={{ color: 'rgba(26,20,13,.40)' }}>{totalSkipped}</div>
               </div>
               <div className="rl-stat ws-stat">
-                <div className="rl-stat-label">Recovered Value</div>
-                <div className="rl-stat-val">{fmtINR(totalAmountRecovered)}</div>
+                <div className="rl-stat-label">Cash received after a follow-up</div>
+                <div className="rl-stat-val">{fmtINR(collectedAfterFollowUp)}</div>
               </div>
             </div>
 
@@ -318,7 +315,7 @@ export default function RemindersLogPageClient({
                             {r.sent_at ? fmtDateTime(r.sent_at) : r.scheduled_at ? `Sch: ${fmtDate(r.scheduled_at)}` : '—'}
                           </td>
                           <td className="rl-td" style={{ textAlign: 'right' }}>
-                            {r.channel === 'whatsapp' && r.invoices && r.invoices.amount_due > 0 && !['paid', 'cancelled', 'draft'].includes(r.invoices.status) && (
+                            {r.channel === 'whatsapp' && r.invoices && hasOutstandingBalance(r.invoices) && (
                               <a className="rl-wa-btn" href={`/dashboard/invoices/${r.invoice_id}?followup=1&reminder=${r.id}`}>{r.status === 'failed' ? 'Retry via WhatsApp' : 'Prepare follow-up'}</a>
                             )}
                           </td>

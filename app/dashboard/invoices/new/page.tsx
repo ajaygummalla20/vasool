@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
 import CreateInvoicePage from './CreateInvoicePage'
 
@@ -51,9 +51,30 @@ export default async function NewInvoicePage({
   // ── Duplicate invoice or Recurring Template support ──
   const duplicateId = typeof params.duplicate === 'string' ? params.duplicate : ''
   const templateId = typeof params.template === 'string' ? params.template : ''
+  const proposalId = typeof params.proposal === 'string' ? params.proposal : ''
   let duplicateData = null
 
-  if (duplicateId) {
+  if (proposalId) {
+    const { data: proposal, error } = await supabase.from('proposals')
+      .select('id, title, client_id, total_amount, items, scope_of_work, terms, notes, status, converted_invoice_id')
+      .eq('id', proposalId).eq('user_id', user.id).maybeSingle()
+    if (error) throw error
+    if (!proposal || proposal.status !== 'accepted') notFound()
+    if (proposal.converted_invoice_id) redirect('/dashboard/invoices/' + proposal.converted_invoice_id)
+
+    duplicateData = {
+      client_id: proposal.client_id, contract_id: null, payment_terms: proposal.terms,
+      late_fee_terms: null, notes: [proposal.scope_of_work, proposal.notes].filter(Boolean).join('\n\n'),
+      cgst_pct: 0, sgst_pct: 0, igst_pct: 0,
+      discount_pct: 0, discount_amount: 0,
+      items: Array.isArray(proposal.items) && proposal.items.length
+        ? proposal.items.map((item: { description: string; qty?: number; quantity?: number; unit?: string; rate?: number; unit_price?: number }) => ({
+            description: item.description, qty: Number(item.qty ?? item.quantity ?? 1),
+            unit: item.unit || 'job', rate: Number(item.rate ?? item.unit_price ?? 0),
+          }))
+        : [{ description: proposal.title, qty: 1, unit: 'job', rate: Number(proposal.total_amount) }],
+    }
+  } else if (duplicateId) {
     const { data: srcInvoice } = await supabase
       .from('invoices')
       .select('*, invoice_items ( description, quantity, unit, unit_price, sort_order )')
@@ -125,8 +146,9 @@ export default async function NewInvoicePage({
       clients={clients || []}
       contracts={contracts || []}
       userId={user.id}
+      proposalId={proposalId}
       duplicateData={duplicateData}
-      initialDocType={initialDocType}
+      initialDocType={proposalId ? 'tax_invoice' : initialDocType}
       initialOriginalInvRef={initialOriginalInvRef}
     />
   )

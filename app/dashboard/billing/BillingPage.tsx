@@ -1,19 +1,9 @@
 'use client'
 
-import { QRCodeSVG } from 'qrcode.react'
-
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 
-declare global {
-  interface Window {
-    Razorpay?: any
-    Youpi?: any
-  }
-}
-
-// ── CORE SVG ICON SYSTEM (REPLACING EMOJIS & AI ARTIFACTS) ─────────────
 function CheckIcon({ className = 'w-4 h-4 text-emerald-400' }: { className?: string }) {
   return (
     <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -57,25 +47,6 @@ function SparklesIcon({ className = 'w-4 h-4 text-emerald-400' }: { className?: 
   )
 }
 
-function HelpCircleIcon({ className = 'w-4 h-4 text-zinc-400' }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
-    </svg>
-  )
-}
-
-function CopyIcon({ className = 'w-3.5 h-3.5 text-zinc-400' }: { className?: string }) {
-  return (
-    <svg className={className} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  )
-}
-
 function CheckCircleIcon({ className = 'w-4 h-4 text-emerald-400' }: { className?: string }) {
   return (
     <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -85,269 +56,85 @@ function CheckCircleIcon({ className = 'w-4 h-4 text-emerald-400' }: { className
   )
 }
 
-function ShieldCheckIcon({ className = 'w-4 h-4 text-emerald-400' }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      <path d="M9 12l2 2 4-4" />
-    </svg>
-  )
-}
-
-function ArrowRightIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="5" y1="12" x2="19" y2="12" />
-      <polyline points="12 5 19 12 12 19" />
-    </svg>
-  )
-}
-
-function SmartphoneIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-      <line x1="12" y1="18" x2="12.01" y2="18" />
-    </svg>
-  )
-}
-
-function AlertTriangleIcon({ className = 'w-4 h-4 text-amber-400' }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-      <line x1="12" y1="9" x2="12" y2="13" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
-    </svg>
-  )
-}
-
-// ── TYPES & INTERFACES ───────────────────────────────────────────────
-interface Subscription {
-  id?: string
-  plan_id: 'free' | 'pro' | 'agency'
-  status: 'active' | 'expired' | 'cancelled'
-  billing_cycle: 'monthly' | 'yearly'
+interface BillingOrder {
+  order_id: string
+  plan_id: string
   amount: number
-  current_period_end?: string
-  created_at?: string
-}
-
-interface Usage {
-  invoicesCreated: number
-  clientsAdded: number
+  gateway: string | null
+  status: string
+  submitted_reference: string | null
+  reconciled_at: string | null
+  fulfilled_period_end: string | null
 }
 
 interface Props {
-  subscription: Subscription | null
-  usage: Usage
+  orders: BillingOrder[]
+  ordersUnavailable: boolean
   userName: string
   userEmail: string
-  userPhone: string
-  userId: string
-  youpiCheckoutUrl?: string
-  youpiMerchantId?: string
-  razorpayKeyId?: string
 }
 
-function fmtINR(n: number) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(n)
-}
-
-function fmtDate(d?: string) {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
-}
-
-export default function BillingPage({
-  subscription: initialSub,
-  usage,
-  userName,
-  userEmail,
-  userPhone,
-  userId,
-  youpiCheckoutUrl = 'http://localhost:7000',
-  youpiMerchantId = 'settlr_merchant_dev',
-  razorpayKeyId,
-}: Props) {
+function BillingOrderRow({ order }: { order: BillingOrder }) {
   const router = useRouter()
-  const [subscription, setSubscription] = useState<Subscription>(
-    initialSub && initialSub.plan_id !== 'free'
-      ? initialSub
-      : {
-          plan_id: 'pro',
-          status: 'active',
-          current_period_end: '2099-12-31T23:59:59.000Z',
-          billing_cycle: 'yearly',
-          amount: 0,
-        }
+  const [reference, setReference] = useState(order.submitted_reference || '')
+  const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const open = order.status === 'created'
+  const manual = order.gateway === 'native_upi'
+
+  async function checkOrder(event: React.FormEvent) {
+    event.preventDefault()
+    setSubmitting(true)
+    setMessage('')
+    try {
+      const result = await fetch('/api/billing/verify-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: order.order_id, utr: manual ? reference : undefined }),
+      })
+      const data = await result.json()
+      if (!result.ok) throw new Error(data.error || 'Could not check this order.')
+      setMessage(data.status === 'paid' ? 'Payment confirmed.' :
+        manual ? 'Reference saved. We’ll match it to the bank transfer.' : 'Waiting for payment confirmation.')
+      router.refresh()
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not check this order.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const status = order.reconciled_at ? 'Payment confirmed' :
+    !order.gateway ? 'Historical order · contact support for confirmation' :
+    !open ? 'Order closed' : order.submitted_reference ? 'Awaiting bank review' : 'Awaiting payment confirmation'
+
+  return (
+    <div className="space-y-2 border-t border-white/10 py-3 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <strong className="capitalize">{order.plan_id} · ₹{Number(order.amount).toLocaleString('en-IN')}</strong>
+        <span className="text-xs text-zinc-300">{status}</span>
+      </div>
+      <p className="break-all text-xs text-zinc-400">Order {order.order_id}</p>
+      {order.fulfilled_period_end && <p className="text-xs text-zinc-300">Paid through {new Date(order.fulfilled_period_end).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>}
+      {open && order.gateway && (
+        <form onSubmit={checkOrder} className="flex flex-wrap items-end gap-3">
+          {manual && <label className="text-xs text-zinc-300">Already paid? Enter your 12-digit bank reference
+            <input required inputMode="numeric" pattern="[0-9]{12}" maxLength={12} value={reference}
+              onChange={e => setReference(e.target.value.replace(/[^0-9]/g, ''))}
+              className="mt-1 block rounded border border-white/20 bg-zinc-950 px-3 py-2 text-white" />
+          </label>}
+          <button disabled={submitting} className="rounded border border-white/20 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {submitting ? 'Checking…' : manual ? 'Submit reference' : 'Check payment status'}
+          </button>
+        </form>
+      )}
+      {message && <p role="status" className="text-xs text-zinc-200">{message}</p>}
+    </div>
   )
+}
 
-  const [cycle, setCycle] = useState<'monthly' | 'yearly'>('yearly')
-  const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
-  const [showSuccessModal, setShowSuccessModal] = useState(false)
+export default function BillingPage({ orders, ordersUnavailable, userName, userEmail }: Props) {
   const [activeTab, setActiveTab] = useState<'plans' | 'faq'>('plans')
-
-  // Native 0% Fee UPI QR Modal State
-  const [upiModal, setUpiModal] = useState<{
-    open: boolean
-    orderId: string
-    planId: 'pro' | 'agency'
-    cycle: 'monthly' | 'yearly'
-    amount: number
-    merchantUpi: string
-    merchantName: string
-  } | null>(null)
-  const [utrInput, setUtrInput] = useState('')
-  const [verifyingUtr, setVerifyingUtr] = useState(false)
-  const [utrError, setUtrError] = useState('')
-  const [copiedUpi, setCopiedUpi] = useState(false)
-
-  const handleUpgrade = async (planId: 'pro' | 'agency') => {
-    setLoadingPlan(planId)
-    try {
-      const res = await fetch('/api/billing/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, cycle }),
-      })
-
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to initialize order')
-
-      if (data.gateway === 'native_upi') {
-        setUpiModal({
-          open: true,
-          orderId: data.orderId,
-          planId,
-          cycle,
-          amount: data.amount,
-          merchantUpi: data.merchantUpi || 'settlr@upi',
-          merchantName: data.merchantName || 'Settlr Technologies',
-        })
-        setUtrInput('')
-        setUtrError('')
-        return
-      }
-
-      if (!window.Youpi) {
-        await new Promise<void>((resolve, reject) => {
-          const script = document.createElement('script')
-          script.src = youpiCheckoutUrl + '/checkout.js'
-          script.dataset.youpiKey = youpiMerchantId
-          script.dataset.currency = 'INR'
-          script.onload = () => resolve()
-          script.onerror = () => { script.remove(); reject(new Error('Unable to load checkout.')) }
-          document.body.appendChild(script)
-        })
-      }
-      if (!window.Youpi) throw new Error('Checkout is unavailable.')
-      if (window.Youpi) {
-        window.Youpi.open({
-          order_id: data.orderId,
-          amount: data.amount,
-          currency: 'INR',
-          name: 'Settlr Pro Membership',
-          description: `Settlr ${planId.toUpperCase()} Subscription (${cycle})`,
-          handler: async function (response: any) {
-            const verifyRes = await fetch('/api/billing/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                gateway: 'youpi',
-                orderId: data.orderId,
-                paymentId: response.payment_id || response.id,
-                signature: response.signature,
-                planId,
-                billing_cycle: cycle,
-              }),
-            })
-            const verifyData = await verifyRes.json()
-            if (verifyRes.ok) {
-              setSubscription({
-                plan_id: planId,
-                status: 'active',
-                billing_cycle: cycle,
-                amount: data.amount,
-                current_period_end: new Date(
-                  Date.now() + (cycle === 'yearly' ? 365 : 30) * 86400000
-                ).toISOString(),
-              })
-              setShowSuccessModal(true)
-            } else {
-              alert(verifyData.error || 'Payment verification failed.')
-            }
-          },
-        })
-        return
-      }
-    } catch (err: any) {
-      alert(err.message || 'Unable to open checkout gateway.')
-    } finally {
-      setLoadingPlan(null)
-    }
-  }
-
-  const handleVerifyUtr = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!upiModal) return
-    const cleanUtr = utrInput.trim()
-
-    if (!cleanUtr || cleanUtr.length < 6 || cleanUtr.length > 20) {
-      setUtrError('Please enter a valid 6 to 12 digit UPI reference / UTR number.')
-      return
-    }
-
-    setVerifyingUtr(true)
-    setUtrError('')
-
-    try {
-      const verifyRes = await fetch('/api/billing/verify-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          gateway: 'native_upi',
-          orderId: upiModal.orderId,
-          paymentId: cleanUtr,
-          planId: upiModal.planId,
-          billing_cycle: upiModal.cycle,
-        }),
-      })
-
-      const verifyData = await verifyRes.json()
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || 'Verification failed. Please double-check your UTR.')
-      }
-
-      setSubscription({
-        plan_id: upiModal.planId,
-        status: 'active',
-        billing_cycle: upiModal.cycle,
-        amount: upiModal.amount,
-        current_period_end: new Date(
-          Date.now() + (upiModal.cycle === 'yearly' ? 365 : 30) * 86400000
-        ).toISOString(),
-      })
-      setUpiModal(null)
-      setShowSuccessModal(true)
-    } catch (err: any) {
-      setUtrError(err.message || 'Failed to verify transaction. Please check your UTR.')
-    } finally {
-      setVerifyingUtr(false)
-    }
-  }
-
-  const currentPlan = subscription.plan_id
-  const isPro = currentPlan === 'pro' || currentPlan === 'agency'
-
   return (
     <div className="flex min-h-screen bg-[#090A0B] text-zinc-100 font-sans antialiased">
       <style>{`
@@ -407,6 +194,13 @@ export default function BillingPage({
         </header>
 
         <div className="flex-1 p-6 lg:p-8 flex flex-col gap-6 max-w-6xl w-full mx-auto">
+          {ordersUnavailable && <p role="status" className="text-sm text-amber-300">Billing history is unavailable. Refresh this page to try again.</p>}
+          {orders.length > 0 && (
+            <section className="space-y-2 rounded-xl border border-white/10 bg-zinc-900/60 p-5">
+              <h2 className="text-base font-semibold text-white">Recent billing orders</h2>
+              {orders.map(order => <BillingOrderRow key={order.order_id} order={order} />)}
+            </section>
+          )}
           {/* Status Overview Card */}
           <section className="bg-zinc-900/60 rounded-xl border border-white/[0.08] p-5 lg:p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2">
@@ -740,152 +534,6 @@ export default function BillingPage({
         </div>
       </main>
 
-      {/* Native Zero-Fee UPI Payment Modal (Clean Production Standard) */}
-      {upiModal && upiModal.open && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-white/[0.12] rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase tracking-wide">
-                  <ShieldCheckIcon className="w-3.5 h-3.5" /> Direct Bank UPI
-                </span>
-                <h3 className="text-lg font-semibold text-white mt-2">
-                  Upgrade to {upiModal.planId === 'agency' ? 'Agency License' : 'Pro Growth'}
-                </h3>
-                <p className="text-xs text-zinc-400">
-                  {upiModal.cycle === 'yearly' ? 'Annual Subscription' : 'Monthly Subscription'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setUpiModal(null)}
-                className="text-zinc-400 hover:text-white p-1 rounded-md transition-colors"
-              >
-                <CrossIcon className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-zinc-950/70 border border-white/[0.08] rounded-lg p-3.5 flex justify-between items-center">
-              <span className="text-xs text-zinc-400">Payable Amount</span>
-              <span className="text-lg font-bold text-emerald-400 tabular-nums">
-                {fmtINR(upiModal.amount)}
-              </span>
-            </div>
-
-            {/* QR Scan Area */}
-            <div className="text-center space-y-3">
-              <div className="bg-white p-3 rounded-xl inline-block shadow-md">
-                <QRCodeSVG value={`upi://pay?pa=${upiModal.merchantUpi}&pn=${encodeURIComponent(
-                      upiModal.merchantName
-                    )}&am=${upiModal.amount}&cu=INR&tn=${encodeURIComponent(
-                      `Settlr-${upiModal.planId.toUpperCase()}-${upiModal.orderId.slice(-6)}`
-                    )}`} marginSize={4} role="img" title="Settlr UPI QR Code"
-                  width={180}
-                  height={180}
-                  className="block rounded"
-                />
-              </div>
-
-              <p className="text-xs text-zinc-400">
-                Scan with Google Pay, PhonePe, Paytm, or BHIM
-              </p>
-
-              <div className="inline-flex items-center gap-2 bg-zinc-800/80 border border-white/[0.08] rounded-full px-3 py-1 text-xs text-zinc-300">
-                <span className="text-zinc-500 font-mono">VPA:</span>
-                <strong className="font-mono text-zinc-200">{upiModal.merchantUpi}</strong>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(upiModal.merchantUpi)
-                    setCopiedUpi(true)
-                    setTimeout(() => setCopiedUpi(false), 2000)
-                  }}
-                  className="text-xs text-emerald-400 font-medium ml-1 hover:underline flex items-center gap-1"
-                >
-                  <CopyIcon className="w-3 h-3 text-emerald-400" />
-                  {copiedUpi ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-
-              <div>
-                <a
-                  href={`upi://pay?pa=${upiModal.merchantUpi}&pn=${encodeURIComponent(
-                    upiModal.merchantName
-                  )}&am=${upiModal.amount}&cu=INR&tn=${encodeURIComponent(
-                    `Settlr-${upiModal.planId.toUpperCase()}-${upiModal.orderId.slice(-6)}`
-                  )}`}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
-                >
-                  <SmartphoneIcon className="w-3.5 h-3.5" />
-                  Tap to launch UPI app directly on mobile
-                </a>
-              </div>
-            </div>
-
-            {/* UTR Verification Input */}
-            <form onSubmit={handleVerifyUtr} className="pt-4 border-t border-white/[0.08] space-y-3">
-              <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wide">
-                12-Digit Transaction Reference (UTR)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 423456789012"
-                value={utrInput}
-                onChange={(e) => setUtrInput(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
-                maxLength={20}
-                className={`w-full bg-zinc-950/80 border rounded-lg px-3.5 py-2 text-sm text-white font-mono tracking-wider outline-none transition-colors ${
-                  utrError ? 'border-red-500/80 focus:border-red-500' : 'border-white/[0.12] focus:border-emerald-500/80'
-                }`}
-              />
-
-              {utrError && (
-                <div className="flex items-center gap-1.5 text-xs text-red-400">
-                  <AlertTriangleIcon className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                  <span>{utrError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={verifyingUtr}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold bg-emerald-500 text-black hover:bg-emerald-400 disabled:opacity-50 transition-colors shadow-sm"
-              >
-                {verifyingUtr ? 'Verifying Reference...' : 'Verify Reference & Activate'}
-                <ArrowRightIcon className="w-3.5 h-3.5 text-black" />
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Celebratory Activation Modal */}
-      {showSuccessModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-white/[0.12] rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
-              <SparklesIcon className="w-6 h-6 text-emerald-400" />
-            </div>
-
-            <div>
-              <h3 className="text-lg font-semibold text-white">Settlr Pro License Active</h3>
-              <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                Your privileges have updated. Unlimited GST invoices, AI contract risk scoring, and camera receipt scanning are immediately ready.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowSuccessModal(false)
-                router.push('/dashboard')
-              }}
-              className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold bg-emerald-500 text-black hover:bg-emerald-400 transition-colors"
-            >
-              Continue to Workspace
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

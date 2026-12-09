@@ -1,4 +1,4 @@
-import { hasOutstandingBalance, indiaDate, isOverdue } from '../lib/invoice-status'
+import { indiaDate, isOverdue } from '../lib/invoice-status'
 import { redirect } from 'next/navigation'
 import { createClient } from '../lib/supabase-server'
 import DashboardClient from './DashboardClient'
@@ -23,25 +23,19 @@ export default async function DashboardPage() {
   const firstOfMonth = todayStr.slice(0, 7) + '-01T00:00:00+05:30'
 
   const [
-    { data: allInvoices },
-    { data: recentInvoices },
-    { data: paidThisMonth },
-    { count: reminderCount },
-    { data: recentActivity },
+    { data: totals, error: totalsError },
+    { data: recentInvoices, error: recentError },
+    { count: reminderCount, error: countError },
+    { data: recentActivity, error: activityError },
   ] = await Promise.all([
 
-    // 1. All active invoices for accurate total receivables & overdue calculation (unlimited)
-    supabase
-      .from('invoices')
-      .select('amount_due, status, due_date')
-      .eq('user_id', user.id)
-      .not('status', 'in', '("cancelled")'),
+    supabase.rpc('receivable_summary').single<{outstanding: number; overdue: number; collected: number}>(),
 
     // 2. Recent 8 invoices for display in dashboard list
     supabase
       .from('invoices')
       .select(`
-        id, invoice_number, total_amount, amount_due,
+        id, invoice_number, document_kind, credited_amount, total_amount, amount_due,
         status, due_date, issue_date, created_at,
         clients ( name )
       `)
@@ -50,19 +44,13 @@ export default async function DashboardPage() {
       .order('created_at', { ascending: false })
       .limit(8),
 
-    // 3. Paid this month
-    supabase
-      .from('payments')
-      .select('amount')
-      .eq('user_id', user.id)
-      .gte('paid_at', firstOfMonth),
-
     // 4. Reminders sent this month
     supabase
       .from('reminders')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', user.id)
-      .eq('status', 'sent')
+      .in('status', ['sent', 'delivered'])
+      .not('sent_at', 'is', null)
       .gte('sent_at', firstOfMonth),
 
     // 5. Recent activity (last 6 reminders)
@@ -73,24 +61,17 @@ export default async function DashboardPage() {
         invoices ( invoice_number, clients ( name ) )
       `)
       .eq('user_id', user.id)
-      .eq('status', 'sent')
+      .in('status', ['sent', 'delivered'])
+      .not('sent_at', 'is', null)
       .order('sent_at', { ascending: false })
       .limit(6),
   ])
 
-  // ── Accurate System-Wide Financial Metrics ──
-  const totalReceivable = (allInvoices || [])
-    .filter(hasOutstandingBalance)
-    .reduce((sum, i) => sum + Number(i.amount_due || 0), 0)
-
-  // Derive overdue both from explicit status AND past due_date with unpaid balance
-  const overdueAmount = (allInvoices || [])
-    .filter(i => isOverdue(i, todayStr))
-    .reduce((sum, i) => sum + Number(i.amount_due || 0), 0)
-
-  const collectedThisMonth = (paidThisMonth || [])
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0)
-
+  if (totalsError || !totals) throw new Error('Could not load collection totals')
+  const totalReceivable = Number(totals.outstanding)
+  const overdueAmount = Number(totals.overdue)
+  const collectedThisMonth = Number(totals.collected)
+  if (recentError || countError || activityError) throw new Error('Could not load recent activity')
   const remindersSent = reminderCount ?? 0
 
   // Enrich recent invoices with dynamic overdue state
@@ -98,7 +79,7 @@ export default async function DashboardPage() {
     const isPastDue = isOverdue(inv, todayStr)
     return {
       ...inv,
-      status: isPastDue ? 'overdue' : inv.status,
+      status: isPastDue ? 'overdue' : inv.credited_amount > 0 && Number(inv.amount_due) === 0 && inv.status !== 'paid' ? 'settled_with_credit' : inv.status,
     }
   })
 

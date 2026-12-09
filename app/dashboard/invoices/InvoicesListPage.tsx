@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import FollowUp from '@/components/FollowUp'
 import type { FollowUpInvoice } from '@/app/lib/follow-up'
+import { hasOutstandingBalance } from '@/app/lib/invoice-status'
 import Sidebar from '@/components/Sidebar'
 
 // ── Types ──────────────────────────────────────────────────────
@@ -14,7 +15,7 @@ interface Client {
 
 interface Invoice {
   id: string; invoice_number: string; payment_token: string | null; status: string
-  total_amount: number; amount_due: number
+  document_kind: string; credited_amount: number; total_amount: number; amount_due: number
   issue_date: string; due_date: string
   sent_at: string | null; paid_at: string | null
   created_at: string
@@ -77,10 +78,10 @@ export default function InvoicesListPage({
   const metrics = useMemo(() => {
 
     const outstanding = invoices
-      .filter(i => !['paid', 'cancelled', 'draft'].includes(i.status))
+      .filter(hasOutstandingBalance)
       .reduce((s, i) => s + Number(i.amount_due), 0)
 
-    const overdue = invoices.filter(i => i.status === 'overdue')
+    const overdue = invoices.filter(i => i.status === 'overdue' && hasOutstandingBalance(i))
     const overdueAmt = overdue.reduce((s, i) => s + Number(i.amount_due), 0)
 
     return {
@@ -100,7 +101,7 @@ export default function InvoicesListPage({
       const matchFilter =
         filter === 'All' ? true :
           filter === 'Sent' ? inv.status === 'sent' :
-            filter === 'Overdue' ? inv.status === 'overdue' :
+            filter === 'Overdue' ? inv.status === 'overdue' && hasOutstandingBalance(inv) :
               filter === 'Paid' ? inv.status === 'paid' :
                 filter === 'Draft' ? inv.status === 'draft' : true
 
@@ -115,7 +116,7 @@ export default function InvoicesListPage({
   const sendReminder = (inv: Invoice) => {
     setMenuOpen(null)
     const client = inv.clients
-    if (Number(inv.amount_due) <= 0 || ['draft', 'cancelled', 'paid'].includes(inv.status)) {
+    if (!hasOutstandingBalance(inv)) {
       alert('Select an issued invoice with an outstanding balance.')
       return
     }
@@ -286,7 +287,7 @@ export default function InvoicesListPage({
             {/* Metrics */}
             <div className="il-metrics">
               {[
-                { label: 'Total outstanding', val: fmtINR(metrics.outstanding), sub: `${invoices.filter(i => !['paid', 'draft', 'cancelled'].includes(i.status)).length} invoices`, subColor: '#BA7517' },
+                { label: 'Total outstanding', val: fmtINR(metrics.outstanding), sub: `${invoices.filter(hasOutstandingBalance).length} invoices`, subColor: '#BA7517' },
                 { label: 'Overdue', val: fmtINR(metrics.overdueAmt), sub: metrics.overdueCount > 0 ? `${metrics.overdueCount} invoice${metrics.overdueCount > 1 ? 's' : ''} overdue` : 'None overdue', subColor: metrics.overdueCount > 0 ? '#C0392B' : '#1B5E3B' },
                 { label: 'Collected this month', val: fmtINR(collected), sub: 'Via all payment methods', subColor: '#1B5E3B' },
                 { label: 'Total invoices', val: String(metrics.total), sub: `${invoices.filter(i => i.status === 'paid').length} paid · ${invoices.filter(i => i.status === 'draft').length} draft`, subColor: 'rgba(26,20,13,.40)' },
@@ -305,7 +306,7 @@ export default function InvoicesListPage({
                 const count =
                   f === 'All' ? invoices.length :
                     f === 'Sent' ? invoices.filter(i => i.status === 'sent').length :
-                      f === 'Overdue' ? invoices.filter(i => i.status === 'overdue').length :
+                      f === 'Overdue' ? invoices.filter(i => i.status === 'overdue' && hasOutstandingBalance(i)).length :
                         f === 'Paid' ? invoices.filter(i => i.status === 'paid').length :
                           invoices.filter(i => i.status === 'draft').length
 
@@ -367,8 +368,8 @@ export default function InvoicesListPage({
                   const client = inv.clients
                   const name = client?.name || 'Unknown client'
                   const overdue = daysOverdue(inv.due_date)
-                  const isOver = inv.status === 'overdue'
-                  const canCollect = !['draft','paid','cancelled'].includes(inv.status) && Number(inv.amount_due) > 0
+                  const isOver = inv.status === 'overdue' && hasOutstandingBalance(inv)
+                  const canCollect = hasOutstandingBalance(inv)
                   const isPaid = inv.status === 'paid'
 
                   return (
@@ -384,7 +385,7 @@ export default function InvoicesListPage({
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <div className="il-client-name">{name}</div>
-                          <div className="il-client-inv">{inv.invoice_number}</div>
+                          <div className="il-client-inv">{inv.invoice_number}{inv.document_kind === 'credit_note' ? ' · Credit note' : inv.document_kind === 'proforma' ? ' · Proforma' : ''}</div>
                         </div>
                       </div>
 
@@ -392,7 +393,7 @@ export default function InvoicesListPage({
                       <div>
                         <div className="il-badge" style={{ background: cfg.bg, color: cfg.color }}>
                           <div className="il-badge-dot" style={{ background: cfg.dot }} />
-                          {cfg.label}
+                          {inv.credited_amount > 0 && Number(inv.amount_due) === 0 && !isPaid ? 'Settled with credit' : cfg.label}
                         </div>
                       </div>
 

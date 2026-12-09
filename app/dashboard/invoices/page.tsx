@@ -1,4 +1,5 @@
 import { indiaDate, isOverdue } from '@/app/lib/invoice-status'
+import { readAllRows } from '@/app/lib/read-all-rows'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/app/lib/supabase-server'
 import InvoicesListPage from './InvoicesListPage'
@@ -15,27 +16,23 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     .eq('id', user.id)
     .single()
 
-  const { data: invoices } = await supabase
-    .from('invoices')
-    .select(`
-      id, invoice_number, payment_token, status, total_amount, amount_due,
+  const [invoices, summary] = await Promise.all([
+    readAllRows(() => supabase.from('invoices').select(`
+      id, invoice_number, document_kind, credited_amount, payment_token, status, total_amount, amount_due,
       issue_date, due_date, sent_at, paid_at, created_at,
       clients ( id, name, company_name, whatsapp, phone )
-    `)
-    .eq('user_id', user.id)
-    .neq('status', 'cancelled')
-    .order('created_at', { ascending: false })
-
+    `).eq('user_id', user.id).neq('status', 'cancelled')),
+    supabase.rpc('receivable_summary').single<{ collected: number }>(),
+  ])
+  if (summary.error || !summary.data) throw new Error('Could not load collection totals')
+  invoices.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
   const today = indiaDate()
-  const { data: receipts, error: receiptError } = await supabase.from('payments').select('amount')
-    .eq('user_id', user.id).gte('paid_at', today.slice(0,7) + '-01T00:00:00+05:30')
-  if (receiptError) throw receiptError
   const filter = (await searchParams).filter
   return (
     <InvoicesListPage
       userName={profile?.full_name || user.email?.split('@')[0] || ''}
       userEmail={user.email || ''}
-      collected={(receipts || []).reduce((total, row) => total + Number(row.amount), 0)}
+      collected={Number(summary.data.collected)}
       initialFilter={filter === 'overdue' ? 'Overdue' : 'All'}
       initialInvoices={(invoices || []).map(invoice => ({ ...invoice, status: isOverdue(invoice, today) ? 'overdue' : invoice.status })) as any}
     />

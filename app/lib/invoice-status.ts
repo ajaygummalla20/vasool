@@ -1,4 +1,4 @@
-type Balance = { status: string; due_date: string | null; amount_due: number | string | null }
+type Balance = { document_kind?: string; status: string; due_date: string | null; amount_due: number | string | null }
 
 export function indiaDate(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -7,7 +7,7 @@ export function indiaDate(date = new Date()) {
 }
 
 export function hasOutstandingBalance(invoice: Balance) {
-  return !['draft', 'cancelled', 'paid'].includes(invoice.status) && Number(invoice.amount_due) > 0
+  return (!invoice.document_kind || invoice.document_kind === 'tax_invoice') && !['draft', 'cancelled', 'paid'].includes(invoice.status) && Number(invoice.amount_due) > 0
 }
 
 export function isOverdue(invoice: Balance, today: string) {

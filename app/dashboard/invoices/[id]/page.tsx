@@ -26,7 +26,7 @@ export default async function InvoiceDetailRoute({ params, searchParams }: PageP
   const { data: invoice, error: invError } = await supabase
     .from('invoices')
     .select(`
-      id, invoice_number, status, promised_on, collection_blocker,
+      id, invoice_number, document_kind, credited_amount, credit_applied_at, original_invoice_id, status, promised_on, collection_blocker,
       total_amount, amount_due, discount_amount,
       cgst_pct, sgst_pct, igst_pct,
       issue_date, due_date, sent_at, paid_at,

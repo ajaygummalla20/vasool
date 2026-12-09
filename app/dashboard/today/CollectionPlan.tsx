@@ -11,7 +11,7 @@ export default function CollectionPlan({ id, promise, blocker }: { id: string; p
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const router = useRouter()
-  return <form className={styles.plan} onSubmit={async e => {
+  return <form id="collection-plan" className={styles.plan} onSubmit={async e => {
     e.preventDefault()
     setSaving(true)
     try {

@@ -3,67 +3,19 @@
 import { useState, useMemo } from 'react'
 import Sidebar from '@/components/Sidebar'
 
-interface Invoice { id: string; invoice_number: string; status: string; total_amount: number; amount_due: number; issue_date: string; due_date: string; paid_at: string | null; clients: { name: string }[] | null }
-interface Payment { id: string; amount: number; method: string; paid_at: string }
-interface Expense { id: string; amount: number; category: string; expense_date: string; gst_amount: number }
-interface Props { invoices: Invoice[]; payments: Payment[]; expenses: Expense[]; userName: string; userEmail: string }
+import { collectionReport, type ReportInvoice, type Receipt } from '@/app/lib/collection-report'
 
-function fmtINR(n: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n) }
+interface Props { invoices: ReportInvoice[]; payments: Receipt[]; expenses: { id: string; amount: number; expense_date: string }[]; userName: string; userEmail: string }
+
+function fmtINR(n: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n) }
 
 export default function ReportsPage({ invoices, payments, expenses, userName, userEmail }: Props) {
   const [tab, setTab] = useState<'revenue' | 'clients' | 'aging' | 'pnl'>('revenue')
 
-  // Revenue metrics
-  const totalRevenue = useMemo(() => invoices.reduce((s, i) => s + Number(i.total_amount), 0), [invoices])
-  const totalCollected = useMemo(() => payments.reduce((s, p) => s + Number(p.amount), 0), [payments])
-  const totalOutstanding = useMemo(() => invoices.filter(i => !['paid', 'cancelled'].includes(i.status)).reduce((s, i) => s + Number(i.amount_due || 0), 0), [invoices])
-  const totalExpenses = useMemo(() => expenses.reduce((s, e) => s + Number(e.amount), 0), [expenses])
+  const { totalRevenue, totalCredits, totalWithheld, totalCollected, totalOutstanding, totalExpenses, monthlyRevenue, clientBreakdown, agingBuckets } =
+    useMemo(() => collectionReport(invoices, payments, expenses), [invoices, payments, expenses])
   const netProfit = totalCollected - totalExpenses
-
-  // Monthly revenue (last 6 months)
-  const monthlyRevenue = useMemo(() => {
-    const months: { label: string; invoiced: number; collected: number; expenses: number }[] = []
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(); d.setMonth(d.getMonth() - i)
-      const m = d.getMonth(); const y = d.getFullYear()
-      const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
-      const invoiced = invoices.filter(inv => { const id = new Date(inv.issue_date); return id.getMonth() === m && id.getFullYear() === y }).reduce((s, inv) => s + Number(inv.total_amount), 0)
-      const collected = payments.filter(p => { const pd = new Date(p.paid_at); return pd.getMonth() === m && pd.getFullYear() === y }).reduce((s, p) => s + Number(p.amount), 0)
-      const exp = expenses.filter(e => { const ed = new Date(e.expense_date); return ed.getMonth() === m && ed.getFullYear() === y }).reduce((s, e) => s + Number(e.amount), 0)
-      months.push({ label, invoiced, collected, expenses: exp })
-    }
-    return months
-  }, [invoices, payments, expenses])
-
   const maxMonthly = Math.max(...monthlyRevenue.map(m => Math.max(m.invoiced, m.collected, m.expenses)), 1)
-
-  // Client breakdown
-  const clientBreakdown = useMemo(() => {
-    const map: Record<string, { name: string; total: number; paid: number; count: number }> = {}
-    invoices.forEach(inv => {
-      const name = inv.clients?.[0]?.name || 'Unknown'
-      if (!map[name]) map[name] = { name, total: 0, paid: 0, count: 0 }
-      map[name].total += Number(inv.total_amount)
-      map[name].count++
-      if (inv.status === 'paid') map[name].paid += Number(inv.total_amount)
-    })
-    return Object.values(map).sort((a, b) => b.total - a.total)
-  }, [invoices])
-
-  // Aging buckets
-  const agingBuckets = useMemo(() => {
-    const buckets = { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
-    const now = Date.now()
-    invoices.filter(i => ['sent', 'overdue', 'partially_paid'].includes(i.status)).forEach(inv => {
-      const days = Math.floor((now - new Date(inv.due_date).getTime()) / 86400000)
-      if (days <= 30) buckets['0-30'] += Number(inv.amount_due || 0)
-      else if (days <= 60) buckets['31-60'] += Number(inv.amount_due || 0)
-      else if (days <= 90) buckets['61-90'] += Number(inv.amount_due || 0)
-      else buckets['90+'] += Number(inv.amount_due || 0)
-    })
-    return buckets
-  }, [invoices])
-
   const maxAging = Math.max(...Object.values(agingBuckets), 1)
 
   return (
@@ -133,7 +85,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
           <div className="rp-top ws-header">
             <div>
               <div role="heading" aria-level={1} className="rp-title ws-title">Revenue reports</div>
-              <div className="rp-sub">Business performance insights, P&L, and overdue aging analysis</div>
+              <div className="rp-sub">Issued invoices, cash receipts, credits, and overdue balances</div>
             </div>
           </div>
 
@@ -141,12 +93,14 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
             {/* Top Stats */}
             <div className="rp-stats">
               <div className="rp-stat ws-stat">
-                <div className="rp-stat-label">Total Invoiced</div>
+                <div className="rp-stat-label">Gross invoiced</div>
                 <div className="rp-stat-val" style={{ color: '#FFF' }}>{fmtINR(totalRevenue)}</div>
+                <small>{fmtINR(totalCredits)} in applied credits</small>
               </div>
               <div className="rp-stat ws-stat">
-                <div className="rp-stat-label">Collected</div>
+                <div className="rp-stat-label">Cash received</div>
                 <div className="rp-stat-val" style={{ color: '#34D399' }}>{fmtINR(totalCollected)}</div>
+                <small>{fmtINR(totalWithheld)} withheld as TDS</small>
               </div>
               <div className="rp-stat ws-stat">
                 <div className="rp-stat-label">Outstanding</div>
@@ -157,7 +111,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
                 <div className="rp-stat-val" style={{ color: '#F87171' }}>{fmtINR(totalExpenses)}</div>
               </div>
               <div className="rp-stat ws-stat">
-                <div className="rp-stat-label">Net Profit</div>
+                <div className="rp-stat-label">Net cash</div>
                 <div className="rp-stat-val" style={{ color: netProfit >= 0 ? '#34D399' : '#F87171' }}>{fmtINR(netProfit)}</div>
               </div>
             </div>
@@ -167,13 +121,13 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
               <button className={`rp-tab ${tab === 'revenue' ? 'active' : ''}`} onClick={() => setTab('revenue')}>Revenue Trend</button>
               <button className={`rp-tab ${tab === 'clients' ? 'active' : ''}`} onClick={() => setTab('clients')}>Client Breakdown</button>
               <button className={`rp-tab ${tab === 'aging' ? 'active' : ''}`} onClick={() => setTab('aging')}>Overdue Aging</button>
-              <button className={`rp-tab ${tab === 'pnl' ? 'active' : ''}`} onClick={() => setTab('pnl')}>Monthly P&L</button>
+              <button className={`rp-tab ${tab === 'pnl' ? 'active' : ''}`} onClick={() => setTab('pnl')}>Monthly cash summary</button>
             </div>
 
             <div className="rp-panel ws-panel">
               {tab === 'revenue' && (
                 <div>
-                  <div className="rp-section-title">Monthly Revenue Trend (Last 6 Months)</div>
+                  <div className="rp-section-title">Monthly invoicing and cash activity</div>
                   <div className="rp-chart">
                     {monthlyRevenue.map((m, i) => (
                       <div key={i} className="rp-bar-group">
@@ -187,7 +141,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
                     ))}
                   </div>
                   <div className="rp-legend">
-                    <div className="rp-legend-item"><div className="rp-legend-dot" style={{ background: 'rgba(59, 130, 246, 0.7)' }} /> Invoiced</div>
+                    <div className="rp-legend-item"><div className="rp-legend-dot" style={{ background: 'rgba(59, 130, 246, 0.7)' }} /> Gross invoiced</div>
                     <div className="rp-legend-item"><div className="rp-legend-dot" style={{ background: 'rgba(16, 185, 129, 0.8)' }} /> Collected</div>
                     <div className="rp-legend-item"><div className="rp-legend-dot" style={{ background: 'rgba(248, 113, 113, 0.7)' }} /> Expenses</div>
                   </div>
@@ -202,21 +156,19 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
                       <tr>
                         <th className="rp-th">Client</th>
                         <th className="rp-th">Invoices</th>
-                        <th className="rp-th" style={{ textAlign: 'right' }}>Total Invoiced</th>
-                        <th className="rp-th" style={{ textAlign: 'right' }}>Paid</th>
-                        <th className="rp-th" style={{ textAlign: 'right' }}>Collection Rate</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Gross invoiced</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Cash received</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Credits applied</th>
                       </tr>
                     </thead>
                     <tbody>
                       {clientBreakdown.map(c => (
-                        <tr key={c.name}>
+                        <tr key={c.id}>
                           <td className="rp-td" style={{ fontWeight: 700 }}>{c.name}</td>
                           <td className="rp-td">{c.count}</td>
                           <td className="rp-td" style={{ textAlign: 'right', fontWeight: 600 }}>{fmtINR(c.total)}</td>
                           <td className="rp-td" style={{ textAlign: 'right', color: '#34D399' }}>{fmtINR(c.paid)}</td>
-                          <td className="rp-td" style={{ textAlign: 'right', fontWeight: 700, color: c.total > 0 && c.paid / c.total >= 0.8 ? '#34D399' : '#FBBF24' }}>
-                            {c.total > 0 ? `${Math.round((c.paid / c.total) * 100)}%` : '—'}
-                          </td>
+                          <td className="rp-td" style={{ textAlign: 'right' }}>{fmtINR(c.credits)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -228,7 +180,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
                 <div>
                   <div className="rp-section-title">Overdue Aging Report</div>
                   <div className="rp-aging-grid">
-                    {([['0-30', '0–30 Days', '#34D399'], ['31-60', '31–60 Days', '#FBBF24'], ['61-90', '61–90 Days', '#F97316'], ['90+', '90+ Days', '#F87171']] as const).map(([key, label, color]) => (
+                    {([['1-30', '1–30 Days', '#34D399'], ['31-60', '31–60 Days', '#FBBF24'], ['61-90', '61–90 Days', '#F97316'], ['91+', '91+ Days', '#F87171']] as const).map(([key, label, color]) => (
                       <div key={key} className="rp-aging-card">
                         <div className="rp-aging-label">{label}</div>
                         <div className="rp-aging-val" style={{ color }}>{fmtINR(agingBuckets[key])}</div>
@@ -243,14 +195,15 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
 
               {tab === 'pnl' && (
                 <div>
-                  <div className="rp-section-title">Monthly Profit & Loss Statement</div>
+                  <div className="rp-section-title">Monthly cash summary</div>
                   <table className="rp-table">
                     <thead>
                       <tr>
                         <th className="rp-th">Month</th>
-                        <th className="rp-th" style={{ textAlign: 'right' }}>Revenue (Collected)</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Cash received</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Credits applied</th>
                         <th className="rp-th" style={{ textAlign: 'right' }}>Expenses</th>
-                        <th className="rp-th" style={{ textAlign: 'right' }}>Net Profit</th>
+                        <th className="rp-th" style={{ textAlign: 'right' }}>Net cash</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -260,6 +213,7 @@ export default function ReportsPage({ invoices, payments, expenses, userName, us
                           <tr key={i}>
                             <td className="rp-td" style={{ fontWeight: 600 }}>{m.label}</td>
                             <td className="rp-td" style={{ textAlign: 'right', color: '#34D399' }}>{fmtINR(m.collected)}</td>
+                            <td className="rp-td" style={{ textAlign: 'right' }}>{fmtINR(m.credits)}</td>
                             <td className="rp-td" style={{ textAlign: 'right', color: '#F87171' }}>{fmtINR(m.expenses)}</td>
                             <td className="rp-td" style={{ textAlign: 'right', fontWeight: 800, color: profit >= 0 ? '#34D399' : '#F87171' }}>
                               {fmtINR(profit)}

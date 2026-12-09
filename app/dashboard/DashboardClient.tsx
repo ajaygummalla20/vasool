@@ -6,7 +6,7 @@ type Related<T> = T | T[] | null
 type Client = { name: string }
 type Invoice = {
   id: string; invoice_number: string; total_amount: number; amount_due: number
-  status: string; clients: Related<Client>
+  document_kind: string; status: string; clients: Related<Client>
 }
 type Activity = {
   id: string; channel: string; sent_at: string
@@ -52,7 +52,7 @@ export default function DashboardClient({ userName, userEmail, dateStr, metrics,
           <section className={styles.sheet}><header><h2>Recent invoices</h2><Link href="/dashboard/invoices">View all →</Link></header>
             {invoices.length ? <ul>{invoices.map(invoice =>
               <li key={invoice.id}><Link className={styles.entry} href={'/dashboard/invoices/'+invoice.id}>
-                <span><b>{first(invoice.clients)?.name || 'Unassigned client'}</b><small>{invoice.invoice_number}</small></span>
+                <span><b>{first(invoice.clients)?.name || 'Unassigned client'}</b><small>{invoice.invoice_number}{invoice.document_kind === 'credit_note' ? ' · Credit note' : invoice.document_kind === 'proforma' ? ' · Proforma' : ''}</small></span>
                 <span><b>{rupees.format(invoice.total_amount)}</b><small data-status={invoice.status}>{invoice.status.replaceAll('_',' ')}</small></span>
               </Link></li>)}</ul> :
               <div className={styles.empty}><h3>Your invoice register is empty</h3><p>Create an invoice to start tracking its balance and due date.</p>
