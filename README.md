@@ -52,9 +52,7 @@ cp .env.example .env.local
 ### 4. Setup Supabase Database
 1. Create a free project at [Supabase](https://supabase.com).
 2. Go to **SQL Editor** -> **New Query**.
-For an existing deployment, apply the [privacy notice migration](supabase/migrations/20261203000000_profile_privacy_notice.sql) before releasing the updated onboarding flow. Existing records keep an empty acceptance date until the user accepts the new notice.
-
-3. Paste and run the contents of [`supabase/schema.sql`](supabase/schema.sql).
+3. For a fresh database, run [the current schema](supabase/schema.sql) once.
 
 ### 5. Start Development Server
 ```bash
@@ -137,20 +135,13 @@ Settlr is open-source software licensed under the [MIT License](LICENSE).
 
 ### Invoice deployment check
 
-Apply `supabase/migrations/20261203000002_invoice_collections.sql` before deploying the invoice editor. After deployment, run `bash scripts/post-deploy-smoke.sh` with `SETTLR_APP_URL` set to the deployed origin and `PGDATABASE` set to the matching Postgres connection string in the environment. The runner needs Node, curl, psql and a database role that can create the temporary auth fixture and switch to the authenticated role.
+After deployment, run `bash scripts/post-deploy-smoke.sh` with `SETTLR_APP_URL` set to the deployed origin and `PGDATABASE` set to the matching Postgres connection string in the environment. The runner needs Node, curl, psql and a database role that can create the temporary auth fixture and switch to the authenticated role.
 
 The check calls the deployed readiness endpoint, then exercises invoice creation, retry, reminder history and payment settlement in a database transaction. It rolls back the fixture and makes no external delivery requests.
 
 ### Upgrading billing and collections
 
-For an existing installation on the invoice-editor release, apply the five `20261205*.sql` files in `supabase/migrations/` in filename order before deploying the app. For a new installation, run the current `supabase/schema.sql` once.
-
-If the earlier invoice-collections migration stopped with error `22P02` on `public.reminder_status`, run the following in a separate SQL Editor submission. Once it commits, rerun the failed migration before applying the five new files.
-
-```sql
-alter type public.reminder_status add value if not exists 'opened';
-alter type public.reminder_status add value if not exists 'delivered';
-```
+Deployments already upgraded through December 5, 2026 require no database action for this cleanup. Older deployments can retrieve the [historical upgrade scripts](https://github.com/ajaygummalla20/vasool/tree/f2e92369052da1149b34e9aed86390e2c818a8fa/supabase/migrations) and apply outstanding migrations in filename order.
 
 **Native UPI subscription payments.** Billing shows the submitted reference as pending. An operator must match the payer and order to an actual bank credit, including the UTR, INR amount and destination account. After matching, run the following with a privileged database connection, substituting the verified values. Amounts are in rupees.
 
