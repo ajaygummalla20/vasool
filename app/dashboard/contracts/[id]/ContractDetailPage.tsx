@@ -272,6 +272,7 @@ export default function ContractDetailPageClient({
             </div>
 
             <div className="cd-actions">
+              <a className="cd-btn-secondary" href={`/dashboard/inbox?contract=${contract.id}`}>Message client</a>
               <button
                 className="cd-btn-secondary"
                 onClick={() => router.push(`/dashboard/invoices/new?client=${contract.client_id || ''}&contract=${contract.id}`)}
@@ -517,3 +518,4 @@ export default function ContractDetailPageClient({
     </>
   )
 }
+
