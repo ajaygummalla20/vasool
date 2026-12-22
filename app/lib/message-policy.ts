@@ -37,3 +37,11 @@ export function eligible(
 }
 export const reminderBody =
   "Just following up on my previous message. Could you confirm the payment date or let me know if anything needs resolving?";
+
+export function schedulingAvailable(secret?: string) {
+  return !!secret && secret.trim() === secret && !/\s/.test(secret);
+}
+
+export function queueDelayed(state: string, due: string, now: number) {
+  return state === "queued" && now - Date.parse(due) >= 15 * 60_000;
+}

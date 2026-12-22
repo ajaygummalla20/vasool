@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from "@/app/lib/supabase-server";
 import {
+  schedulingAvailable,
   eligible,
   validResponse,
   today,
@@ -259,7 +260,8 @@ export async function POST(req: Request) {
     if (!!invoice === !!contract) return fail("Choose one document");
     const d = await documentFor(db, owner, invoice, contract);
     if (!d) return fail("Link a client to this document first.");
-    if (x.op === "context") return json({ ...d, ready: ready() });
+    if (x.op === "context")
+      return json({ ...d, ready: ready(), scheduling: schedulingAvailable(env.CRON_SECRET) });
     if (!body) return fail("Enter a message.");
     if (["rewrite", "email"].includes(x.op)) {
       const quota = await db.rpc("message_budget", { account: owner });
@@ -317,6 +319,9 @@ export async function POST(req: Request) {
       return fail(
         "Check configuration, recipient and current balance before sending.",
       );
+    if (!note && (x.due || (invoice && x.auto === true)) &&
+        !schedulingAvailable(env.CRON_SECRET))
+      return fail("Scheduling unavailable. Clear the send time and follow-up to send now.", 503);
     const due = x.due ? new Date(x.due) : new Date();
     if (!Number.isFinite(+due) || (x.due && +due < Date.now()))
       return fail("Choose a future time.");
@@ -360,7 +365,7 @@ export async function POST(req: Request) {
 }
 export async function GET(req: Request) {
   if (
-    !env.CRON_SECRET ||
+    !schedulingAvailable(env.CRON_SECRET) ||
     req.headers.get("authorization") !== "Bearer " + env.CRON_SECRET
   )
     return fail("Unauthorized", 401);
