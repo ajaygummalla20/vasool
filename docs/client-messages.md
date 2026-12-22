@@ -17,3 +17,7 @@ Run a scheduler every five minutes to GET /api/messages with an Authorization he
 Portal responses appear on refresh. Email replies to the sender mailbox and manual WhatsApp messages are not ingested. Save a private note for outside communication. Automatic reminders are per-message opt-in, once after 72 hours, and pause on a subsequent portal response. Manually scheduled emails remain independent. Never enable reminders without client consent.
 
 Run node --import tsx --test tests/messages.test.ts with tsx installed. Run tests/messages.sql only in a disposable Postgres instance with stub auth.users, clients, invoices and contracts tables (UUID primary key id) and anon, authenticated and service_role roles after applying the migration.
+
+## Delivery checks
+
+Use a random CRON_SECRET without whitespace. Without it, scheduling and automatic follow-ups are disabled. Immediate email and private notes remain independent of this setting. A configured secret does not prove the scheduler is running. Check the scheduler's run history for successful authenticated calls every five minutes. Activity flags queued messages 15 minutes after their due time. Refresh activity and check provider records before retrying. Restoring a stopped scheduler can release overdue messages. Review and cancel unwanted queued mail first.
