@@ -748,6 +748,7 @@ export default function InvoiceDetailPage({
                   }
                 }}>{applyingCredit ? 'Applying…' : 'Apply credit note'}</button>}
               {creditError && <span role="alert">{creditError}</span>}
+              <a className="id-btn-wa" href={`/dashboard/inbox?invoice=${invoice.id}`}>Message client</a>
               {canCollect && (
                 <button className="id-btn-wa" onClick={sendReminder}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1542,3 +1543,4 @@ export default function InvoiceDetailPage({
     </>
   )
 }
+

@@ -1,0 +1,94 @@
+.postbox {
+  max-width: 1100px;
+  margin: auto;
+  padding: clamp(16px, 4vw, 54px);
+  color: #193832;
+  font: 16px/1.55 system-ui;
+  background: #f6f7f2;
+  min-height: 100vh;
+  overflow-wrap: anywhere;
+}
+.postbox.guest {
+  max-width: 720px;
+}
+.postbox h1 {
+  font: normal clamp(28px, 5vw, 44px) Georgia;
+  margin: 20px 0;
+}
+.messageGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.postbox section {
+  background: white;
+  padding: 22px;
+  border: 1px solid #d8e0da;
+  border-radius: 16px;
+  min-width: 0;
+}
+.postbox fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 14px 0;
+}
+.postbox :is(textarea, input:not([type="checkbox"]), select) {
+  width: 100%;
+  border: 1px solid #bccbc6;
+  padding: 10px;
+  background: white;
+  color: inherit;
+  border-radius: 8px;
+  font: inherit;
+  margin: 8px 0;
+  box-sizing: border-box;
+}
+.postbox select {
+  width: auto;
+  max-width: 100%;
+  margin-right: 6px;
+}
+.postbox button {
+  border: 0;
+  border-radius: 8px;
+  background: #105446;
+  color: white;
+  padding: 10px 14px;
+  margin: 6px 8px 6px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.postbox button.secondary {
+  color: #105446;
+  background: #e6f2ec;
+}
+.postbox button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.postbox a {
+  color: #086551;
+  text-decoration: underline;
+  margin-right: 8px;
+}
+.postbox small,
+.postbox label,
+.postbox p {
+  display: block;
+  color: #526962;
+  font-size: 14px;
+  margin: 10px 0;
+}
+.postbox article {
+  border-top: 1px solid #dae1dd;
+  padding: 16px 0;
+  white-space: pre-wrap;
+  font-size: 15px;
+}
+.postbox [role="status"]:not(:empty) {
+  background: #fff3ce;
+  padding: 10px;
+  color: #443810;
+}
