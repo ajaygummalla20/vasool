@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { reminderBody } from "@/app/lib/message-policy";
+import { queueDelayed, reminderBody } from "@/app/lib/message-policy";
 import "./messages.css";
 type Row = {
   id: string;
@@ -23,6 +23,7 @@ type Info = {
   phone: string;
   blocked: boolean;
   ready: boolean;
+  scheduling: boolean;
   payment?: string;
   invoice: boolean;
   answered?: string;
@@ -57,6 +58,7 @@ export default function Messages({
   publicView?: boolean;
 }) {
   const [info, setInfo] = useState<Info>(),
+    [now, setNow] = useState(0),
     [rows, setRows] = useState<Row[]>([]),
     [body, edit] = useState(""),
     [message, say] = useState(""),
@@ -70,6 +72,13 @@ export default function Messages({
     [search, filter] = useState(""),
     [suggestion, suggest] = useState(""),
     [loaded, load] = useState(false);
+  useEffect(() => {
+    if (publicView) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, [publicView]);
   const doc = { invoice, contract };
   const list = async () => {
     setRows((await api({ ...doc, op: "list" })).messages);
@@ -357,6 +366,7 @@ export default function Messages({
                 Send later · local time (optional)
                 <input
                   type="datetime-local"
+                  disabled={!info.scheduling || !info.ready}
                   value={due}
                   onChange={(e) => schedule(e.target.value)}
                 />
@@ -365,11 +375,15 @@ export default function Messages({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={!info.scheduling || !info.ready}
                     checked={auto}
                     onChange={(e) => setAuto(e.target.checked)}
                   />{" "}
                   Follow up once after three days if unanswered
                 </label>
+              )}
+              {info.ready && !info.scheduling && (
+                <p>Scheduling and automatic follow-ups are unavailable. You can still send now.</p>
               )}
               {auto && <article>{reminderBody}</article>}
               <p>
@@ -441,6 +455,9 @@ export default function Messages({
                   {m.recipient} · {m.action} · {m.state} ·{" "}
                   {stamp(m.state === "queued" ? m.due : m.created)}
                 </small>
+                {queueDelayed(m.state, m.due, now) && (
+                  <p role="status">Still queued at the last check. Refresh activity before resending to avoid duplicates.</p>
+                )}
                 {m.promise && (
                   <strong>
                     {m.promise}

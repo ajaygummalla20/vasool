@@ -115,3 +115,19 @@ test("worker checks authorization, sends once and stores no raw token", async ()
     process.env = original;
   }
 });
+
+import { schedulingAvailable, queueDelayed } from "../app/lib/message-policy";
+
+test("scheduling requires a usable worker credential", () => {
+  for (const secret of [undefined, "", " ", "abc\n", "two words"])
+    assert.equal(schedulingAvailable(secret), false);
+  assert.equal(schedulingAvailable("example-secret"), true);
+});
+
+test("only queued messages delayed by at least fifteen minutes need attention", () => {
+  const due = "2026-12-22T10:00:00Z";
+  const cutoff = Date.parse(due) + 900_000;
+  assert.equal(queueDelayed("queued", due, cutoff - 1), false);
+  assert.equal(queueDelayed("queued", due, cutoff), true);
+  assert.equal(queueDelayed("accepted", due, cutoff), false);
+});
