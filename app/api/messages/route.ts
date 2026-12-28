@@ -1,3 +1,10 @@
+import {
+  letter,
+  sendMail,
+  waConfig,
+  waPayload,
+  numberForWA,
+} from "@/app/lib/delivery";
 import { createClient, createAdminClient } from "@/app/lib/supabase-server";
 import {
   schedulingAvailable,
@@ -105,16 +112,28 @@ async function dispatch(db: DB, id: string) {
   const d = await documentFor(db, m.owner, m.invoice, m.contract);
   if (!d || !eligible(m, d) || m.subject !== d.subject) return finish("paused");
   if (m.action === "reminder") {
-    const p = await db.from(table).select("state").eq("id", m.parent!).single();
+    const p = await db
+      .from(table)
+      .select("state,delivery")
+      .eq("id", m.parent!)
+      .single();
     const replies = await db
       .from(table)
       .select("id")
       .eq("owner", m.owner)
       .eq("invoice", m.invoice!)
       .eq("state", "received")
+      .not("parent", "is", null)
       .gte("created", m.created)
       .limit(1);
-    if (p.data?.state !== "accepted" || replies.error || replies.data?.length)
+    if (
+      ["failed", "bounced", "complained", "delayed"].includes(
+        p.data?.delivery,
+      ) ||
+      p.data?.state !== "accepted" ||
+      replies.error ||
+      replies.data?.length
+    )
       return finish("paused");
   }
   const token = randomBytes(32).toString("hex");
@@ -131,26 +150,23 @@ async function dispatch(db: DB, id: string) {
     .select("id")
     .single();
   if (prepared.error) throw prepared.error;
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + env.RESEND_API_KEY,
-      "Content-Type": "application/json",
-      "Idempotency-Key": id,
-    },
-    body: JSON.stringify({
-      from: env.MESSAGE_FROM,
-      to: [m.recipient],
-      subject: "Settlr • " + m.subject,
-      text:
-        m.body +
-        "\n\nView and respond securely within 14 days (one response): " +
-        link.href +
-        "\nPlease use the link to respond. This mailbox is not monitored.",
-    }),
-    signal: AbortSignal.timeout(9000),
+  const response = await sendMail(id, env.RESEND_API_KEY!, {
+    html: letter(m.subject, m.body, link.href, !!m.invoice),
+    tags: [{ name: "settlr_id", value: id }],
+    from: env.MESSAGE_FROM,
+    to: [m.recipient],
+    subject: "Settlr • " + m.subject,
+    text:
+      m.body +
+      "\n\nView and respond securely within 14 days (one response): " +
+      link.href +
+      "\nPlease use the link to respond. This mailbox is not monitored.",
   });
-  if (!response.ok) return finish("failed");
+  if (!response.ok) {
+    if (response.status >= 500 || [408, 409].includes(response.status))
+      throw Error("Check provider");
+    return finish("failed");
+  }
   return finish("accepted", (await response.json()).id);
 }
 export async function POST(req: Request) {
@@ -200,21 +216,19 @@ export async function POST(req: Request) {
         (d.blocked && x.action !== "reply")
       )
         return fail("Check your response, invoice status and date.");
-      const { error } = await db
-        .from(table)
-        .insert({
-          owner: m.owner,
-          client: m.client,
-          invoice: m.invoice,
-          contract: m.contract,
-          recipient: m.recipient,
-          subject: m.subject,
-          parent: m.id,
-          action: x.action,
-          body,
-          promise: ["promise", "extension"].includes(x.action) ? x.date : null,
-          balance: d.balance,
-        });
+      const { error } = await db.from(table).insert({
+        owner: m.owner,
+        client: m.client,
+        invoice: m.invoice,
+        contract: m.contract,
+        recipient: m.recipient,
+        subject: m.subject,
+        parent: m.id,
+        action: x.action,
+        body,
+        promise: ["promise", "extension"].includes(x.action) ? x.date : null,
+        balance: d.balance,
+      });
       return error
         ? fail("Response already recorded or unavailable.", 409)
         : json({ ok: true });
@@ -224,11 +238,21 @@ export async function POST(req: Request) {
     } = await (await createClient()).auth.getUser();
     if (!user) return fail("Sign in required", 401);
     const owner = user.id;
+    if (x.op === "seen" && uuid(x.id)) {
+      const { error } = await db
+        .from(table)
+        .update({ seen_at: new Date().toISOString() })
+        .eq("owner", owner)
+        .eq("id", x.id)
+        .eq("state", "received")
+        .not("parent", "is", null);
+      return error ? fail("Could not update inbox", 503) : json({ ok: true });
+    }
     if (x.op === "list") {
       let q = db
         .from(table)
         .select(
-          "id,invoice,contract,client,subject,recipient,body,action,state,due,created,promise,parent",
+          "id,invoice,contract,client,subject,recipient,body,action,state,due,created,promise,parent,delivery,channel,seen_at",
         )
         .eq("owner", owner);
       if (uuid(x.invoice)) q = q.eq("invoice", x.invoice);
@@ -261,7 +285,79 @@ export async function POST(req: Request) {
     const d = await documentFor(db, owner, invoice, contract);
     if (!d) return fail("Link a client to this document first.");
     if (x.op === "context")
-      return json({ ...d, ready: ready(), scheduling: schedulingAvailable(env.CRON_SECRET) });
+      return json({
+        ...d,
+        whatsapp: !!waConfig(env),
+        ready: ready(),
+        scheduling: schedulingAvailable(env.CRON_SECRET),
+      });
+    if (x.op === "whatsapp") {
+      const config = waConfig(env);
+      if (!config) return fail("WhatsApp is not connected.", 503);
+      const to = numberForWA(d.phone || "");
+      if (
+        !uuid(x.id) ||
+        !to ||
+        to !== x.to ||
+        x.consent !== true ||
+        d.blocked ||
+        d.hold ||
+        x.subject !== d.subject ||
+        x.balance !== d.balance
+      )
+        return fail("Confirm opt-in, number and current document.");
+      const quota = await db.rpc("message_budget", { account: owner });
+      if (quota.data !== true) return fail("Messaging limit reached.", 429);
+      const { error } = await db
+        .from(table)
+        .insert({
+          id: x.id,
+          owner,
+          invoice,
+          contract,
+          client: d.client,
+          recipient: to,
+          subject: d.subject,
+          action: "whatsapp",
+          channel: "whatsapp",
+          body: "WhatsApp template: " + config.name + " · " + d.subject,
+          state: "sending",
+          started: new Date().toISOString(),
+        });
+      if (error)
+        return fail("Already requested or unavailable. Refresh activity.", 409);
+      const response = await fetch(
+        "https://graph.facebook.com/" +
+          config.version +
+          "/" +
+          config.phone +
+          "/messages",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + config.token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            waPayload(to, d.subject, config.name, config.code),
+          ),
+          signal: AbortSignal.timeout(9000),
+        },
+      );
+      if (response.status >= 500) throw Error("Check provider");
+      const provider_id = response.ok
+        ? (await response.json()).messages?.[0]?.id
+        : null;
+      if (response.ok && !provider_id) throw Error("Missing receipt");
+      const state = provider_id ? "accepted" : "failed";
+      const saved = await db
+        .from(table)
+        .update({ state, provider_id })
+        .eq("owner", owner)
+        .eq("id", x.id);
+      if (saved.error) throw saved.error;
+      return json({ state });
+    }
     if (!body) return fail("Enter a message.");
     if (["rewrite", "email"].includes(x.op)) {
       const quota = await db.rpc("message_budget", { account: owner });
@@ -319,9 +415,15 @@ export async function POST(req: Request) {
       return fail(
         "Check configuration, recipient and current balance before sending.",
       );
-    if (!note && (x.due || (invoice && x.auto === true)) &&
-        !schedulingAvailable(env.CRON_SECRET))
-      return fail("Scheduling unavailable. Clear the send time and follow-up to send now.", 503);
+    if (
+      !note &&
+      (x.due || (invoice && x.auto === true)) &&
+      !schedulingAvailable(env.CRON_SECRET)
+    )
+      return fail(
+        "Scheduling unavailable. Clear the send time and follow-up to send now.",
+        503,
+      );
     const due = x.due ? new Date(x.due) : new Date();
     if (!Number.isFinite(+due) || (x.due && +due < Date.now()))
       return fail("Choose a future time.");
