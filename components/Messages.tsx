@@ -3,6 +3,10 @@ import { useEffect, useState } from "react";
 import { queueDelayed, reminderBody } from "@/app/lib/message-policy";
 import "./messages.css";
 type Row = {
+  channel: "email" | "whatsapp";
+  parent?: string;
+  delivery?: string;
+  seen_at?: string;
   id: string;
   invoice: string;
   contract: string;
@@ -16,6 +20,7 @@ type Row = {
   promise?: string;
 };
 type Info = {
+  whatsapp?: boolean;
   name: string;
   subject: string;
   balance: number | null;
@@ -57,6 +62,9 @@ export default function Messages({
   contract?: string;
   publicView?: boolean;
 }) {
+  const [consent, setConsent] = useState(false);
+  const [waId, setWaId] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [info, setInfo] = useState<Info>(),
     [now, setNow] = useState(0),
     [rows, setRows] = useState<Row[]>([]),
@@ -74,6 +82,7 @@ export default function Messages({
     [loaded, load] = useState(false);
   useEffect(() => {
     if (publicView) return;
+    setWaId(crypto.randomUUID());
     const tick = () => setNow(Date.now());
     tick();
     const timer = setInterval(tick, 60_000);
@@ -115,6 +124,26 @@ export default function Messages({
     }
     start().catch((e) => say(e.message));
   }, [invoice, contract, publicView, scoped]);
+  useEffect(() => {
+    if (publicView || !loaded || busy) return;
+    let active = true;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const data = await api({ op: "list", invoice, contract });
+        if (active) setRows(data.messages);
+      } catch {
+        if (active) say("Activity could not refresh. Check your connection.");
+      }
+    };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [publicView, loaded, busy, invoice, contract]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -249,6 +278,9 @@ export default function Messages({
         {status}
       </main>
     );
+  const unread = (m: Row) => m.state === "received" && !!m.parent && !m.seen_at;
+  const count = rows.filter(unread).length;
+  const sent = rows.filter((m) => ["email", "reminder"].includes(m.action));
   const phone = info?.phone?.replace(/\D/g, "") || "";
   return (
     <main className="postbox">
@@ -257,6 +289,24 @@ export default function Messages({
       </a>
       <h1>{info?.subject || "Client inbox"}</h1>
       {status}
+      <div role="status" className="replyNotice">
+        <strong>
+          {count
+            ? count + " unread " + (count === 1 ? "reply" : "replies")
+            : "No unread replies"}
+        </strong>
+        {(count > 0 || unreadOnly) && (
+          <button
+            className="secondary"
+            onClick={() => {
+              filter("");
+              setUnreadOnly(!unreadOnly);
+            }}
+          >
+            {unreadOnly ? "Show all" : "Review replies"}
+          </button>
+        )}
+      </div>
       <div className="messageGrid">
         {info && (
           <section>
@@ -383,8 +433,65 @@ export default function Messages({
                 </label>
               )}
               {info.ready && !info.scheduling && (
-                <p>Scheduling and automatic follow-ups are unavailable. You can still send now.</p>
+                <p>
+                  Scheduling and automatic follow-ups are unavailable. You can
+                  still send now.
+                </p>
               )}
+              <details className="directWA">
+                <summary>
+                  WhatsApp Business {info.whatsapp ? "" : "· Not connected"}
+                </summary>
+                {!info.whatsapp ? (
+                  <p>
+                    Direct sending is off. Use Open WhatsApp to review and send
+                    the draft yourself.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      Send the approved template for {info.subject} to +
+                      {phone.length === 10 ? "91" : ""}
+                      {phone}. This does not include the draft above.
+                    </p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={consent}
+                        onChange={(e) => setConsent(e.target.checked)}
+                      />{" "}
+                      Client opted in to WhatsApp for this document
+                    </label>
+                    <button
+                      className="secondary"
+                      disabled={!consent || !waId || !phone || info.blocked}
+                      onClick={() =>
+                        run(async () => {
+                          const result = await api({
+                            ...doc,
+                            op: "whatsapp",
+                            id: waId,
+                            to: (phone.length === 10 ? "91" : "") + phone,
+                            subject: info.subject,
+                            balance: info.balance,
+                            consent,
+                          });
+                          setConsent(false);
+                          setWaId(crypto.randomUUID());
+                          say(
+                            result.state === "accepted"
+                              ? "WhatsApp accepted the template."
+                              : "WhatsApp rejected the template.",
+                          );
+                          await list();
+                        })
+                      }
+                    >
+                      Send template now
+                    </button>
+                  </>
+                )}
+              </details>
               {auto && <article>{reminderBody}</article>}
               <p>
                 {!info.ready
@@ -426,6 +533,36 @@ export default function Messages({
             value={search}
             onChange={(e) => filter(e.target.value)}
           />
+          {loaded && (
+            <>
+              <small>Latest {rows.length} messages · Email outcomes</small>
+              <dl className="outcomes">
+                {[
+                  "queued",
+                  "accepted",
+                  "delivered",
+                  "delayed",
+                  "bounced",
+                  "failed",
+                  "complained",
+                ].map((label) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {
+                        sent.filter((m) => (m.delivery || m.state) === label)
+                          .length
+                      }
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <small>
+                Accepted means the provider received the email. Delivery is
+                confirmed separately.
+              </small>
+            </>
+          )}
           {loaded && !rows.length && (
             <p>
               Start a conversation from an invoice or contract using Message
@@ -433,8 +570,9 @@ export default function Messages({
             </p>
           )}
           {rows
+            .filter((m) => !unreadOnly || unread(m))
             .filter((m) =>
-              [m.recipient, m.subject, m.action, m.body, m.state]
+              [m.recipient, m.subject, m.action, m.body, m.state, m.delivery]
                 .join(" ")
                 .toLowerCase()
                 .includes(search.toLowerCase()),
@@ -452,12 +590,36 @@ export default function Messages({
                   {m.subject}
                 </a>
                 <small>
-                  {m.recipient} · {m.action} · {m.state} ·{" "}
+                  {m.recipient} · {m.action} · {m.delivery || m.state} ·{" "}
                   {stamp(m.state === "queued" ? m.due : m.created)}
                 </small>
                 {queueDelayed(m.state, m.due, now) && (
-                  <p role="status">Still queued at the last check. Refresh activity before resending to avoid duplicates.</p>
+                  <p role="status">
+                    Still queued at the last check. Refresh activity before
+                    resending to avoid duplicates.
+                  </p>
                 )}
+                {unread(m) && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await api({ op: "seen", id: m.id });
+                        await list();
+                      })
+                    }
+                  >
+                    New reply · Mark read
+                  </button>
+                )}
+                {m.state === "sending" &&
+                  now - Date.parse(m.created) > 900000 && (
+                    <p>
+                      Delivery uncertain. Check provider records before sending
+                      again.
+                    </p>
+                  )}
                 {m.promise && (
                   <strong>
                     {m.promise}
@@ -465,28 +627,29 @@ export default function Messages({
                   </strong>
                 )}
                 {m.body}
-                {["accepted", "queued"].includes(m.state) && (
-                  <div>
-                    <button
-                      disabled={busy}
-                      className="secondary"
-                      onClick={() =>
-                        run(async () => {
-                          await api({
-                            op: m.state === "queued" ? "cancel" : "revoke",
-                            id: m.id,
-                          });
-                          await list();
-                          say("Updated");
-                        })
-                      }
-                    >
-                      {m.state === "queued"
-                        ? "Cancel send"
-                        : "Revoke response link"}
-                    </button>
-                  </div>
-                )}
+                {m.channel !== "whatsapp" &&
+                  ["accepted", "queued"].includes(m.state) && (
+                    <div>
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        onClick={() =>
+                          run(async () => {
+                            await api({
+                              op: m.state === "queued" ? "cancel" : "revoke",
+                              id: m.id,
+                            });
+                            await list();
+                            say("Updated");
+                          })
+                        }
+                      >
+                        {m.state === "queued"
+                          ? "Cancel send"
+                          : "Revoke response link"}
+                      </button>
+                    </div>
+                  )}
               </article>
             ))}
         </section>

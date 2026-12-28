@@ -92,3 +92,10 @@
   padding: 10px;
   color: #443810;
 }
+.postbox .replyNotice {display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.postbox .outcomes {display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;margin:8px 0}
+.postbox .outcomes div {padding:8px;background:#eff5f0;border-radius:8px}
+.postbox .outcomes dt {font-size:12px;text-transform:capitalize}
+.postbox .outcomes dd {margin:0;font:600 19px system-ui;font-variant-numeric:tabular-nums}
+.postbox .directWA {margin:14px 0;padding:12px;border:1px solid #c7d9cc;border-radius:10px}
+.postbox .directWA summary {cursor:pointer;font-weight:600}
