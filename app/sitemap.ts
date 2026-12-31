@@ -4,6 +4,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://usesettlr.in'
 
   return [
+    { url: `${baseUrl}/tools`, changeFrequency: 'monthly', priority: 0.9 },
     {
       url: baseUrl,
       lastModified: new Date(),
