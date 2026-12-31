@@ -8,6 +8,7 @@ const workflows = [
   { title: 'Follow up on the balance', text: 'See which invoices are overdue. Ask for a payment date, check a missing approval, or follow up before the next milestone. Edit the WhatsApp draft before sending.', link: '/dashboard/invoices', action: 'Review invoices' },
 ]
 const tools = [
+  ['Free payment reminder', 'Calculate an unpaid balance and draft a WhatsApp or email reminder without signing in.', '/tools'],
   ['Cash flow', 'See outstanding receivables alongside expenses and forecast incoming cash before committing to new work.', '/dashboard/cashflow'],
   ['TDS records', 'Review estimated withholdings, request Form 16A from clients and export a reconciliation sheet for your accountant.', '/dashboard/tds'],
   ['GST reports', 'Review invoice tax totals and export reporting data for your accountant to check before filing.', '/dashboard/gst'],
