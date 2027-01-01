@@ -1,3 +1,4 @@
+import { collectionHold } from "@/app/lib/collection-queue";
 import {
   letter,
   sendMail,
@@ -75,7 +76,16 @@ async function documentFor(
         ["credit_note", "proforma"].includes(d.document_kind) ||
         !(Number(d.amount_due) > 0)),
     hold:
-      !!d.collection_blocker || !!(d.promised_on && d.promised_on >= today()),
+      !!invoice &&
+      collectionHold(
+        {
+          promised_on: d.promised_on,
+          collection_blocker: d.collection_blocker,
+        },
+        today(),
+      ),
+    promiseDate: invoice ? d.promised_on : null,
+    blocker: invoice ? d.collection_blocker : null,
   };
 }
 const ready = () =>
@@ -84,7 +94,11 @@ const ready = () =>
     env.MESSAGE_FROM &&
     env.MESSAGE_ORIGIN?.startsWith("https://")
   );
-async function dispatch(db: DB, id: string) {
+async function dispatch(
+  db: DB,
+  id: string,
+  reviewed?: { promiseDate: string | null; blocker: string | null },
+) {
   const now = new Date().toISOString();
   const { data: m, error } = await db
     .from(table)
@@ -110,7 +124,18 @@ async function dispatch(db: DB, id: string) {
     return state;
   }
   const d = await documentFor(db, m.owner, m.invoice, m.contract);
-  if (!d || !eligible(m, d) || m.subject !== d.subject) return finish("paused");
+  if (
+    !d ||
+    !eligible(
+      m,
+      d,
+      !!reviewed &&
+        reviewed.promiseDate === d.promiseDate &&
+        reviewed.blocker === d.blocker,
+    ) ||
+    m.subject !== d.subject
+  )
+    return finish("paused");
   if (m.action === "reminder") {
     const p = await db
       .from(table)
@@ -308,22 +333,20 @@ export async function POST(req: Request) {
         return fail("Confirm opt-in, number and current document.");
       const quota = await db.rpc("message_budget", { account: owner });
       if (quota.data !== true) return fail("Messaging limit reached.", 429);
-      const { error } = await db
-        .from(table)
-        .insert({
-          id: x.id,
-          owner,
-          invoice,
-          contract,
-          client: d.client,
-          recipient: to,
-          subject: d.subject,
-          action: "whatsapp",
-          channel: "whatsapp",
-          body: "WhatsApp template: " + config.name + " · " + d.subject,
-          state: "sending",
-          started: new Date().toISOString(),
-        });
+      const { error } = await db.from(table).insert({
+        id: x.id,
+        owner,
+        invoice,
+        contract,
+        client: d.client,
+        recipient: to,
+        subject: d.subject,
+        action: "whatsapp",
+        channel: "whatsapp",
+        body: "WhatsApp template: " + config.name + " · " + d.subject,
+        state: "sending",
+        started: new Date().toISOString(),
+      });
       if (error)
         return fail("Already requested or unavailable. Refresh activity.", 409);
       const response = await fetch(
@@ -405,6 +428,19 @@ export async function POST(req: Request) {
     const note = x.op === "note";
     if (
       !note &&
+      d.hold &&
+      (x.due ||
+        x.auto === true ||
+        x.reviewedHold !== true ||
+        x.promiseDate !== d.promiseDate ||
+        x.blocker !== d.blocker)
+    )
+      return fail(
+        "Review the current collection plan. Scheduled messages are paused.",
+        409,
+      );
+    if (
+      !note &&
       (!ready() ||
         d.blocked ||
         !/^\S+@[^\s,;@]+\.\S+$/.test(d.email) ||
@@ -459,7 +495,15 @@ export async function POST(req: Request) {
     if (error)
       return fail("Could not save or duplicate request. Check the inbox.", 409);
     return json({
-      state: note ? "saved" : x.due ? "queued" : await dispatch(db, x.id),
+      state: note
+        ? "saved"
+        : x.due
+          ? "queued"
+          : await dispatch(
+              db,
+              x.id,
+              d.hold && x.reviewedHold === true ? d : undefined,
+            ),
     });
   } catch {
     return fail("Unable to confirm. Check the inbox before retrying.", 500);
