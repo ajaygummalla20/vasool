@@ -27,6 +27,9 @@ type Info = {
   email: string;
   phone: string;
   blocked: boolean;
+  hold?: boolean;
+  promiseDate?: string | null;
+  blocker?: string | null;
   ready: boolean;
   scheduling: boolean;
   payment?: string;
@@ -62,6 +65,7 @@ export default function Messages({
   contract?: string;
   publicView?: boolean;
 }) {
+  const [reviewedHold, reviewHold] = useState(false);
   const [consent, setConsent] = useState(false);
   const [waId, setWaId] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -105,18 +109,24 @@ export default function Messages({
         const d: Info = await api({ op: "context", invoice, contract });
         setInfo(d);
         edit(
-          "Hi " +
-            d.name +
-            ", " +
-            (invoice
-              ? "could you confirm the payment date for the remaining " +
-                money(d.balance!) +
-                " on invoice " +
-                d.subject +
-                "?"
-              : "could you review the following proposed change to " +
-                d.subject +
-                "?"),
+          d.blocked
+            ? ""
+            : "Hi " +
+                d.name +
+                ", " +
+                (invoice
+                  ? d.hold
+                    ? "is there anything you need from us to process invoice " +
+                      d.subject +
+                      "?"
+                    : "could you confirm the payment date for the remaining " +
+                      money(d.balance!) +
+                      " on invoice " +
+                      d.subject +
+                      "?"
+                  : "could you review the following proposed change to " +
+                    d.subject +
+                    "?"),
         );
       }
       setRows((await api({ op: "list", invoice, contract })).messages);
@@ -169,6 +179,9 @@ export default function Messages({
         balance: info?.balance,
         due: !note && due ? new Date(due).toISOString() : null,
         auto,
+        reviewedHold,
+        promiseDate: info?.promiseDate,
+        blocker: info?.blocker,
       });
       say(
         result.state === "accepted"
@@ -179,6 +192,7 @@ export default function Messages({
       suggest("");
       schedule("");
       setAuto(false);
+      reviewHold(false);
       await list();
     });
   }
@@ -315,6 +329,37 @@ export default function Messages({
             </small>
             <fieldset disabled={busy}>
               <legend>Message</legend>
+              {invoice && (
+                <div className="collectionContext">
+                  <strong>Outstanding · {money(info.balance!)}</strong>
+                  {info.promiseDate && (
+                    <p>Promised payment · {info.promiseDate}</p>
+                  )}
+                  {info.blocker && <p>Internal blocker · {info.blocker}</p>}
+                  <a
+                    href={"/dashboard/invoices/" + invoice + "#collection-plan"}
+                  >
+                    Review invoice and plan
+                  </a>
+                  {info.hold && !info.blocked && (
+                    <>
+                      <p>
+                        Scheduled sends and automatic follow-ups are paused.
+                        Review the plan before contacting this client.
+                      </p>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={reviewedHold}
+                          onChange={(e) => reviewHold(e.target.checked)}
+                        />{" "}
+                        I’ve reviewed the plan and want to contact the client
+                        now.
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
               {editor}
               <div>
                 <select
@@ -389,21 +434,24 @@ export default function Messages({
                 >
                   Copy
                 </button>
-                {/^\d{10,15}$/.test(phone) && body.trim() && (
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      "https://wa.me/" +
-                      (phone.length === 10 ? "91" : "") +
-                      phone +
-                      "?text=" +
-                      encodeURIComponent(body)
-                    }
-                  >
-                    Open WhatsApp ↗
-                  </a>
-                )}
+                {/^\d{10,15}$/.test(phone) &&
+                  body.trim() &&
+                  !info.blocked &&
+                  (!info.hold || reviewedHold) && (
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      href={
+                        "https://wa.me/" +
+                        (phone.length === 10 ? "91" : "") +
+                        phone +
+                        "?text=" +
+                        encodeURIComponent(body)
+                      }
+                    >
+                      Open WhatsApp ↗
+                    </a>
+                  )}
                 <button
                   className="secondary"
                   disabled={!body.trim()}
@@ -416,7 +464,9 @@ export default function Messages({
                 Send later · local time (optional)
                 <input
                   type="datetime-local"
-                  disabled={!info.scheduling || !info.ready}
+                  disabled={
+                    !info.scheduling || !info.ready || info.hold || info.blocked
+                  }
                   value={due}
                   onChange={(e) => schedule(e.target.value)}
                 />
@@ -425,7 +475,12 @@ export default function Messages({
                 <label>
                   <input
                     type="checkbox"
-                    disabled={!info.scheduling || !info.ready}
+                    disabled={
+                      !info.scheduling ||
+                      !info.ready ||
+                      info.hold ||
+                      info.blocked
+                    }
                     checked={auto}
                     onChange={(e) => setAuto(e.target.checked)}
                   />{" "}
@@ -464,7 +519,9 @@ export default function Messages({
                     </label>
                     <button
                       className="secondary"
-                      disabled={!consent || !waId || !phone || info.blocked}
+                      disabled={
+                        !consent || !waId || !phone || info.blocked || info.hold
+                      }
                       onClick={() =>
                         run(async () => {
                           const result = await api({
@@ -505,6 +562,7 @@ export default function Messages({
                   !info.email ||
                   !info.ready ||
                   info.blocked ||
+                  (info.hold && !reviewedHold) ||
                   !body.trim() ||
                   !key
                 }

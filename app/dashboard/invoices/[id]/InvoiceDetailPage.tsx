@@ -912,7 +912,7 @@ export default function InvoiceDetailPage({
 
             {/* ── RIGHT: Status & Activity ── */}
             <div className="id-right">
-              {amountDue > 0 && !['draft','cancelled','paid'].includes(invStatus) && <CollectionPlan id={invoice.id} promise={invoice.promised_on} blocker={invoice.collection_blocker}/>}
+              {amountDue > 0 && !['draft','cancelled','paid'].includes(invStatus) && <CollectionPlan key={JSON.stringify([invoice.id, invoice.promised_on, invoice.collection_blocker])} id={invoice.id} promise={invoice.promised_on} blocker={invoice.collection_blocker}/>}
 
               {/* Amount due pill */}
               <div className={`id-due-pill${isOverdue ? ' overdue-pill' : ''}`}>
@@ -1543,4 +1543,5 @@ export default function InvoiceDetailPage({
     </>
   )
 }
+
 

@@ -99,3 +99,15 @@
 .postbox .outcomes dd {margin:0;font:600 19px system-ui;font-variant-numeric:tabular-nums}
 .postbox .directWA {margin:14px 0;padding:12px;border:1px solid #c7d9cc;border-radius:10px}
 .postbox .directWA summary {cursor:pointer;font-weight:600}
+
+.postbox .collectionContext {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  margin-bottom: 14px;
+  background: #eef4ec;
+  border-left: 3px solid #38604f;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.postbox .collectionContext p { margin: 0; }

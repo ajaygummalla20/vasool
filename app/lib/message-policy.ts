@@ -26,13 +26,14 @@ export function eligible(
     blocked: boolean;
     hold: boolean;
   },
+  immediateReview = false,
 ) {
   return (
     m.recipient === d.email &&
     m.client === d.client &&
     !d.blocked &&
     m.balance === d.balance &&
-    !(m.action === "reminder" && d.hold)
+    (!d.hold || (immediateReview && m.action === "email"))
   );
 }
 export const reminderBody =
@@ -45,3 +46,4 @@ export function schedulingAvailable(secret?: string) {
 export function queueDelayed(state: string, due: string, now: number) {
   return state === "queued" && now - Date.parse(due) >= 15 * 60_000;
 }
+
